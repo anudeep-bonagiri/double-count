@@ -1,0 +1,58 @@
+import type { CheckName, Table } from "./checks";
+
+// Three sample queries with saved starting rows, so the page works without the model.
+// The rows are made up for the samples. Each fix is hand-written and is still
+// rerun on the breaking table before the page shows it.
+export type Sample = { id: CheckName; label: string; query: string; fix: string; tables: Table[] };
+
+export const samples: Sample[] = [
+  {
+    id: "fan-out",
+    label: "Shipped revenue",
+    query: "SELECT SUM(o.amount) AS revenue\nFROM orders o\nJOIN shipments s ON s.order_id = o.id",
+    fix: "SELECT SUM(o.amount) AS revenue\nFROM orders o\nWHERE EXISTS (SELECT 1 FROM shipments s WHERE s.order_id = o.id)",
+    tables: [
+      {
+        name: "orders",
+        columns: [{ name: "id", type: "INTEGER" }, { name: "customer", type: "VARCHAR" }, { name: "amount", type: "INTEGER" }],
+        rows: [[7, "Ada", 100], [8, "Bo", 200]],
+      },
+      {
+        name: "shipments",
+        columns: [{ name: "id", type: "INTEGER" }, { name: "order_id", type: "INTEGER" }, { name: "carrier", type: "VARCHAR" }],
+        rows: [[1, 7, "UPS"], [2, 8, "DHL"]],
+      },
+    ],
+  },
+  {
+    id: "not-in-null",
+    label: "Customers with no order",
+    query: "SELECT COUNT(*) AS customers_without_orders\nFROM customers\nWHERE id NOT IN (SELECT customer_id FROM orders)",
+    fix: "SELECT COUNT(*) AS customers_without_orders\nFROM customers c\nWHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.id)",
+    tables: [
+      {
+        name: "customers",
+        columns: [{ name: "id", type: "INTEGER" }, { name: "name", type: "VARCHAR" }],
+        rows: [[1, "Ada"], [2, "Bo"], [3, "Cy"]],
+      },
+      {
+        name: "orders",
+        columns: [{ name: "id", type: "INTEGER" }, { name: "customer_id", type: "INTEGER" }, { name: "amount", type: "INTEGER" }],
+        rows: [[7, 1, 100], [8, 2, 200]],
+      },
+    ],
+  },
+  {
+    id: "between-end",
+    label: "November revenue",
+    query: "SELECT SUM(amount) AS november_revenue\nFROM orders\nWHERE created_at BETWEEN '2026-11-01' AND '2026-12-01'",
+    fix: "SELECT SUM(amount) AS november_revenue\nFROM orders\nWHERE created_at >= '2026-11-01' AND created_at < '2026-12-01'",
+    tables: [
+      {
+        name: "orders",
+        columns: [{ name: "id", type: "INTEGER" }, { name: "created_at", type: "TIMESTAMP" }, { name: "amount", type: "INTEGER" }],
+        rows: [[7, "2026-11-03 09:15:00", 100], [8, "2026-11-28 17:40:00", 200]],
+      },
+    ],
+  },
+];

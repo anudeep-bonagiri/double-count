@@ -1,0 +1,108 @@
+import { beforeAll, describe, expect, test } from "vitest";
+import { answerOn, checkBetweenEnd, checkFanOut, checkNotInNull, runChecks, show, verifyFix, type Run } from "../lib/checks";
+import { samples } from "../lib/samples";
+import { nodeEngine } from "./engine";
+
+let run: Run;
+beforeAll(async () => {
+  run = await nodeEngine();
+}, 60000);
+
+const sample = (id: string) => samples.find((s) => s.id === id)!;
+
+describe("fan-out", () => {
+  test("a second shipment moves 300 to 400 and names the order", async () => {
+    const s = sample("fan-out");
+    const r = await checkFanOut(run, s.query, s.tables);
+    expect(r.status).toBe("broken");
+    expect(show(r.before!)).toBe("300");
+    expect(show(r.after!)).toBe("400");
+    expect(r.added).toEqual({ table: "shipments", row: [3, 7, "UPS"] });
+    expect(r.sentence).toBe("Order 7 has 2 shipments, so its $100 was counted twice.");
+  });
+
+  test("the saved fix holds on the same breaking table", async () => {
+    const s = sample("fan-out");
+    const r = await checkFanOut(run, s.query, s.tables);
+    const fix = await verifyFix(run, s.query, s.fix, s.tables, r.breakingTables!);
+    expect(fix.holds).toBe(true);
+    expect(show(fix.onBreaking!)).toBe("300");
+  });
+
+  test("DISTINCT is rejected as a fix: the sum still moves", async () => {
+    const s = sample("fan-out");
+    const r = await checkFanOut(run, s.query, s.tables);
+    const distinct = "SELECT SUM(amount) AS revenue FROM (SELECT DISTINCT o.id, o.amount, s.id AS sid FROM orders o JOIN shipments s ON s.order_id = o.id)";
+    const fix = await verifyFix(run, s.query, distinct, s.tables, r.breakingTables!);
+    expect(fix.holds).toBe(false);
+  });
+
+  test("a rewrite that changes the starting answer is rejected", async () => {
+    const s = sample("fan-out");
+    const r = await checkFanOut(run, s.query, s.tables);
+    const fix = await verifyFix(run, s.query, "SELECT 1", s.tables, r.breakingTables!);
+    expect(fix.holds).toBe(false);
+  });
+
+  test("unqualified columns are resolved from the layout", async () => {
+    const s = sample("fan-out");
+    const q = "SELECT SUM(amount) FROM orders JOIN shipments ON order_id = orders.id";
+    const r = await checkFanOut(run, q, s.tables);
+    expect(r.status).toBe("broken");
+    expect(r.sentence).toBe("Order 7 has 2 shipments, so its $100 was counted twice.");
+  });
+
+  test("a total taken from the many side is left alone", async () => {
+    const s = sample("fan-out");
+    const q = "SELECT COUNT(s.id) FROM orders o JOIN shipments s ON s.order_id = o.id";
+    const r = await checkFanOut(run, q, s.tables);
+    expect(r.status).not.toBe("broken");
+  });
+
+  test("the fixed query passes the check", async () => {
+    const s = sample("fan-out");
+    const r = await checkFanOut(run, s.fix, s.tables);
+    expect(r.status).toBe("holds");
+  });
+});
+
+describe("NULL in NOT IN", () => {
+  test("one NULL customer_id takes the count from 1 to 0", async () => {
+    const s = sample("not-in-null");
+    const r = await checkNotInNull(run, s.query, s.tables);
+    expect(r.status).toBe("broken");
+    expect(show(r.before!)).toBe("1");
+    expect(show(r.after!)).toBe("0");
+    expect(r.added!.row[1]).toBeNull();
+    const fix = await verifyFix(run, s.query, s.fix, s.tables, r.breakingTables!);
+    expect(fix.holds).toBe(true);
+  });
+});
+
+describe("BETWEEN end date", () => {
+  test("a row at midnight on the end date is counted, one second later is not", async () => {
+    const s = sample("between-end");
+    const r = await checkBetweenEnd(run, s.query, s.tables);
+    expect(r.status).toBe("broken");
+    expect(show(r.before!)).toBe("300");
+    expect(show(r.after!)).toBe("400");
+    expect(r.added!.row[1]).toBe("2026-12-01 00:00:00");
+    const fix = await verifyFix(run, s.query, s.fix, s.tables, r.breakingTables!);
+    expect(fix.holds).toBe(true);
+  });
+});
+
+describe("all three together", () => {
+  test("each sample trips only its own check", async () => {
+    for (const s of samples) {
+      const results = await runChecks(run, s.query, s.tables);
+      expect(results.filter((r) => r.status === "broken").map((r) => r.check)).toEqual([s.id]);
+    }
+  });
+
+  test("a query DuckDB rejects gives a plain error", async () => {
+    const s = sample("fan-out");
+    await expect(runChecks(run, "SELEC nope", s.tables)).rejects.toThrow();
+    expect(show(await answerOn(run, s.query, s.tables))).toBe("300");
+  });
+});
