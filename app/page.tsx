@@ -375,7 +375,7 @@ export default function Home() {
           wall={
             <>
               <p className="brand">Double Count</p>
-              <h1>{WALL[sampleId].flatMap((w, i) => [<span key={i}>{w}</span>, " "])}</h1>
+              <h1>{(edited ? ["Does your", "query", "count", "wrong?"] : WALL[sampleId]).flatMap((w, i) => [<span key={i}>{w}</span>, " "])}</h1>
               <p className="hook">
                 <b>Finds AI-written SQL that counts wrong.</b>{" "}
                 {edited && (stage === "waiting" ? "Press Run my query below." : "Boxes are drawn for the three samples only.")}
@@ -399,7 +399,7 @@ export default function Home() {
               </>
             ) : null
           }
-          fixHint={stage === "clean" ? "" : stage === "broken" ? (early ? "" : "pull the switch") : cutId ? "cut a box to compare" : "add the row to compare"}
+          fixHint={stage === "clean" ? "" : stage === "broken" ? (early || !(canSave || live) ? "" : "press the button") : cutId ? "cut a box to compare" : "add the row to compare"}
           signBack={fix ? <p className="line green">{fix.result.reason}</p> : null}
         >
           <div className="levers">
