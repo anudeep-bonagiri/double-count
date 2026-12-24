@@ -551,7 +551,7 @@ export default function Home() {
               <summary>What leaves this browser, and what is not built yet</summary>
               <p>
                 Your query runs in DuckDB inside this browser tab. No table rows leave the page. The engine downloads one
-                file, its JSON extension, from extensions.duckdb.org the first time it reads a query. If you ask Claude for a fix,
+                file, its JSON extension, from extensions.duckdb.org the first time it reads a query. If you ask Claude for a rewrite,
                 the query text and the column names and types are sent to Claude. Every fix is rerun here before it is shown.
               </p>
               <p>
