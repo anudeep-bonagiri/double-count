@@ -3,12 +3,32 @@ import type { CheckName, Table } from "./checks";
 // Three sample queries with saved starting rows, so the page works without the model.
 // The rows are made up for the samples. Each fix is hand-written and is still
 // rerun on the breaking table before the page shows it.
-export type Sample = { id: CheckName; label: string; query: string; fix: string; tables: Table[] };
+// `lines` and `fixLines` are the query and the fix with the aggregate removed: they list
+// what was added, as key, detail, amount. The page checks that they foot to the real answer.
+export type Sample = {
+  id: CheckName;
+  label: string;
+  link: string; // the sample's name in the row of links
+  action: string; // what the first tap does, as the button says it
+  what: string; // heading of the description column
+  money: boolean; // print figures with two decimals
+  query: string;
+  fix: string;
+  lines: string;
+  fixLines: string;
+  tables: Table[];
+};
 
 export const samples: Sample[] = [
   {
     id: "fan-out",
     label: "Shipped revenue",
+    link: "second shipment",
+    action: "Add one shipment to order 7",
+    what: "what SUM added",
+    money: true,
+    lines: "SELECT 'order ' || o.id AS key, 'shipment ' || s.id AS detail, o.amount AS amount\nFROM orders o\nJOIN shipments s ON s.order_id = o.id\nORDER BY s.id",
+    fixLines: "SELECT 'order ' || o.id AS key, NULL AS detail, o.amount AS amount\nFROM orders o\nWHERE EXISTS (SELECT 1 FROM shipments s WHERE s.order_id = o.id)\nORDER BY o.id",
     query: "SELECT SUM(o.amount) AS revenue\nFROM orders o\nJOIN shipments s ON s.order_id = o.id",
     fix: "SELECT SUM(o.amount) AS revenue\nFROM orders o\nWHERE EXISTS (SELECT 1 FROM shipments s WHERE s.order_id = o.id)",
     tables: [
@@ -27,6 +47,12 @@ export const samples: Sample[] = [
   {
     id: "not-in-null",
     label: "Customers with no order",
+    link: "NULL in NOT IN",
+    action: "Add one order with no customer",
+    what: "what COUNT counted",
+    money: false,
+    lines: "SELECT 'customer ' || id AS key, name AS detail, 1 AS amount\nFROM customers\nWHERE id NOT IN (SELECT customer_id FROM orders)\nORDER BY id",
+    fixLines: "SELECT 'customer ' || c.id AS key, c.name AS detail, 1 AS amount\nFROM customers c\nWHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.id)\nORDER BY c.id",
     query: "SELECT COUNT(*) AS customers_without_orders\nFROM customers\nWHERE id NOT IN (SELECT customer_id FROM orders)",
     fix: "SELECT COUNT(*) AS customers_without_orders\nFROM customers c\nWHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.id)",
     tables: [
@@ -45,6 +71,12 @@ export const samples: Sample[] = [
   {
     id: "between-end",
     label: "November revenue",
+    link: "midnight on the end date",
+    action: "Add one order at midnight",
+    what: "what SUM added",
+    money: true,
+    lines: "SELECT 'order ' || id AS key, strftime(created_at, '%b %d %H:%M') AS detail, amount AS amount\nFROM orders\nWHERE created_at BETWEEN '2026-11-01' AND '2026-12-01'\nORDER BY created_at",
+    fixLines: "SELECT 'order ' || id AS key, strftime(created_at, '%b %d %H:%M') AS detail, amount AS amount\nFROM orders\nWHERE created_at >= '2026-11-01' AND created_at < '2026-12-01'\nORDER BY created_at",
     query: "SELECT SUM(amount) AS november_revenue\nFROM orders\nWHERE created_at BETWEEN '2026-11-01' AND '2026-12-01'",
     fix: "SELECT SUM(amount) AS november_revenue\nFROM orders\nWHERE created_at >= '2026-11-01' AND created_at < '2026-12-01'",
     tables: [

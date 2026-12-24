@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from "vitest";
 import { answerOn, checkBetweenEnd, checkFanOut, checkNotInNull, runChecks, show, verifyFix, type Run } from "../lib/checks";
 import { samples } from "../lib/samples";
+import { buildRows, footsTo, listLines } from "../lib/lines";
 import { nodeEngine } from "./engine";
 
 let run: Run;
@@ -104,5 +105,33 @@ describe("all three together", () => {
     const s = sample("fan-out");
     await expect(runChecks(run, "SELEC nope", s.tables)).rejects.toThrow();
     expect(show(await answerOn(run, s.query, s.tables))).toBe("300");
+  });
+});
+
+describe("the listing on the sheet", () => {
+  test.each(samples.map((s) => [s.id, s] as const))("%s: the lines foot to the real answer in all three columns", async (_id, s) => {
+    const r = (await runChecks(run, s.query, s.tables)).find((x) => x.check === s.id)!;
+    expect(footsTo(await listLines(run, s.lines, s.tables), r.before!)).toBe(true);
+    const after = await listLines(run, s.lines, r.breakingTables!);
+    expect(footsTo(after, r.after!)).toBe(true);
+    const fix = await verifyFix(run, s.query, s.fix, s.tables, r.breakingTables!);
+    const fixed = await listLines(run, s.fixLines, r.breakingTables!);
+    expect(footsTo(fixed, fix.onBreaking!)).toBe(true);
+    expect(footsTo(after, fix.onBreaking!)).toBe(false);
+  });
+
+  test("order 7 takes two lines once the shipment is added, and one after the fix", async () => {
+    const s = sample("fan-out");
+    const r = await checkFanOut(run, s.query, s.tables);
+    const rows = buildRows(
+      await listLines(run, s.lines, s.tables),
+      await listLines(run, s.lines, r.breakingTables!),
+      await listLines(run, s.fixLines, r.breakingTables!),
+    );
+    expect(rows.map((x) => [x.key, x.detail, ...x.c])).toEqual([
+      ["order 7", "shipment 1", "100", "100", "100"],
+      ["order 8", "shipment 2", "200", "200", "200"],
+      ["order 7", "shipment 3", null, "100", null],
+    ]);
   });
 });
