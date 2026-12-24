@@ -53,7 +53,7 @@ export const samples: Sample[] = [
     label: "Customers with no order",
     link: "blank label",
     action: "Add one order with no customer",
-    fixLabel: "match each customer, skip the blank",
+    fixLabel: "skip the blank label",
     refuse: "",
     what: "what COUNT counted",
     money: false,

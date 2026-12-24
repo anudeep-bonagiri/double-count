@@ -28,8 +28,9 @@ button:disabled { cursor: default; }
 .wall { position: absolute; left: 16px; top: 14px; right: 16px; pointer-events: none; }
 h1 { margin: 0; font: 400 38px/1 var(--stencil); letter-spacing: 0.01em; text-transform: uppercase; }
 h1 span { white-space: nowrap; }
-.told h1 { visibility: hidden; }
-h1 span:nth-child(2)::after { content: ""; }
+.told h1, .told .hook { visibility: hidden; }
+/* Phone: three lines, broken after the first and third part. Laptop: two lines, broken after the second. */
+h1 span:nth-child(odd)::after { content: "\A"; white-space: pre; }
 .hook { margin: 10px 0 0; max-width: calc(100% - var(--cw, 124px) - 12px); font-size: 12px; line-height: 1.42; }
 
 .switches { position: absolute; top: 10px; right: 10px; display: flex; gap: 6px; }
@@ -46,6 +47,7 @@ h1 span:nth-child(2)::after { content: ""; }
 .win .cap i { float: right; font: 400 14px/16px var(--stencil); }
 .wheel { width: var(--ww); height: var(--wh); overflow: hidden; background: var(--ink); color: var(--black); }
 .wheel.hot { background: var(--orange); }
+.wheel.blank { opacity: 0.3; }
 .wheel.blank .strip { visibility: hidden; }
 .strip { display: block; transition: transform 0.24s cubic-bezier(0.3, 1.5, 0.6, 1); will-change: transform; }
 .wind .strip { transition: transform 0.5s cubic-bezier(0.5, 0, 0.3, 1); }
@@ -104,8 +106,8 @@ h1 span:nth-child(2)::after { content: ""; }
   100% { transform: rotate(0); }
 }
 .chain { position: absolute; top: 0; width: 4px; height: 64px; background: repeating-linear-gradient(var(--black) 0 7px, transparent 7px 10px); }
-.chain:nth-child(1) { left: 22px; }
-.chain:nth-child(2) { right: 22px; }
+.chain:nth-child(1) { left: 28px; }
+.chain:nth-child(2) { right: 118px; }
 .says { background: var(--black); padding: 10px 14px 12px; pointer-events: auto; min-height: 20px; }
 .sign.back .says { animation: flip 0.5s cubic-bezier(0.3, 1.3, 0.6, 1) both; }
 @keyframes flip { from { transform: scaleY(0); } to { transform: scaleY(1); } }
@@ -115,10 +117,11 @@ h1 span:nth-child(2)::after { content: ""; }
 .says .note { margin: 6px 0 0; font-size: 12px; line-height: 1.35; }
 
 /* the floor */
-.floor { position: absolute; left: 0; right: 0; top: var(--floor, 75%); bottom: 0; padding: 8px 12px 8px; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; }
+.floor { position: absolute; left: 0; right: 0; top: var(--floor, 75%); bottom: 0; padding: 8px 12px 8px; display: flex; flex-direction: column; justify-content: flex-start; gap: 8px; }
 .levers { display: flex; gap: 10px; align-items: center; }
 .knife { display: flex; align-items: center; gap: 8px; min-height: 56px; text-align: left; font: 400 15px/1.1 var(--stencil); text-transform: uppercase; flex: 1 1 0; }
 .knife:disabled { opacity: 0.5; }
+.knife:not(:disabled) { border: 2px solid var(--ink); padding: 0 10px 0 0; }
 .knife-art { flex: none; overflow: visible; margin-left: 18px; }
 .lever { transform-origin: 22px 44px; transform: rotate(-38deg); transition: transform 0.2s cubic-bezier(0.3, 1.4, 0.6, 1); }
 .lever.closed { transform: rotate(0); }
@@ -129,12 +132,13 @@ h1 span:nth-child(2)::after { content: ""; }
 .door { flex: 1 1 0; display: flex; align-items: center; gap: 6px; min-height: 48px; text-align: left; font-size: 12px; line-height: 1.15; }
 .door b { flex: none; width: 34px; height: 44px; border: 2px solid var(--ink); font: 400 30px/40px var(--stencil); text-align: center; }
 .door[aria-pressed="true"] b { background: var(--ink); color: var(--floor-blue); }
-.privacy { margin: 0; font-size: 12px; line-height: 1.3; }
+.privacy { margin: auto 0 0; font-size: 12px; line-height: 1.3; }
 
 /* ---------- laptop: the same dock, full bleed ---------- */
 @media (min-width: 720px) {
   .wall { left: 48px; top: 40px; right: auto; width: calc(var(--post) - var(--cw) / 2 - 96px); }
   h1 { font-size: min(84px, calc((var(--post, 80vw) - var(--cw, 236px) / 2 - 96px) / 11.4)); line-height: 0.98; }
+  h1 span:nth-child(odd)::after { content: ""; }
   h1 span:nth-child(2)::after { content: "\A"; white-space: pre; }
   .hook { max-width: 560px; margin-top: 18px; font-size: 15px; }
   .switches { top: 20px; right: 20px; gap: 10px; }
@@ -158,7 +162,7 @@ h1 span:nth-child(2)::after { content: ""; }
   .floor-btn { max-width: none; font-size: 15px; padding: 8px 18px; }
   .doors { order: 1; flex: 0 0 auto; gap: 22px; }
   .door { flex: none; font-size: 14px; gap: 10px; }
-  .privacy { order: 3; flex: 1 0 100%; font-size: 13px; }
+  .privacy { order: 3; flex: 1 0 100%; font-size: 13px; margin: 0; }
 }
 
 /* ---------- reduced motion: the same dock, standing still ---------- */

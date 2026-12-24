@@ -43,20 +43,20 @@ function geo(W: number, H: number) {
   const eyeR = phone ? 14 : 20;
   const beltH = phone ? 20 : 28;
   const rollR = phone ? 7 : 9;
-  const top = phone ? 138 : 28;
-  const beltY = Math.max(top + ch + 6 + 2 * eyeR + 12 + boxH, Math.round(H * (phone ? 0.6 : 0.56)));
+  const top = phone ? 150 : 28;
+  const beltY = Math.max(top + ch + 6 + 2 * eyeR + 12 + boxH, Math.round(H * (phone ? 0.655 : 0.56)));
   const eyeY = beltY - boxH - 12 - eyeR;
   const counterTop = eyeY - eyeR - 6 - ch;
   const postX = phone ? W - cw / 2 - 8 : Math.round(W * 0.8);
   const eyeX = postX - (phone ? 30 : 44);
-  const floorY = phone ? beltY + beltH + 2 * rollR + 30 : Math.max(beltY + 150, Math.min(beltY + 250, H - 110));
+  const floorY = phone ? beltY + beltH + 2 * rollR + (H < 720 ? 18 : 30) : Math.max(beltY + 150, Math.min(beltY + 250, H - 110));
   const exitX = phone ? W + 12 : postX + 30;
   const cageX = exitX + 12;
   return {
     W, H, phone, boxH, wheelH, wheelW, cw, ch, eyeR, beltH, rollR, beltY, eyeY, counterTop, postX, eyeX, floorY, exitX, cageX,
     cageW: W - cageX - 16,
     cageH: Math.min(230, floorY - beltY - 20),
-    unit: phone ? 160 : Math.max(220, Math.min(300, W * 0.234)),
+    unit: phone ? 168 : Math.max(220, Math.min(300, W * 0.234)),
     gap: phone ? 34 : 64,
     sgap: phone ? 5 : 8,
     v: phone ? 125 : Math.max(170, Math.min(290, W * 0.21)),
@@ -408,7 +408,7 @@ export default function Dock(p: DockProps) {
               const len = b.len * g.unit, wide = len >= 76;
               const amt = `${money ? "$" : ""}${b.amount}`;
               const rows = (wide ? [b.key, amt, b.detail] : [short(b.key), amt, b.detail && short(b.detail)]).filter(Boolean) as string[];
-              const lw = Math.min(len - 6, wide ? (g.phone ? 76 : 108) : len - 6), lh = rows.length * (fs + 3) + 7;
+              const lw = Math.min(len - 6, wide ? (g.phone ? 78 : 108) : len - 6), lh = rows.length * (fs + 3) + 7;
               const lx = wide ? 5 : (len - lw) / 2, ly = -g.boxH + (g.boxH - lh) / 2 + 5;
               const cut = canCut && b.id === cutId;
               const banded = stage === "fixed" && (b.tied || boxes![i + 1]?.tied);
@@ -425,13 +425,13 @@ export default function Dock(p: DockProps) {
                     <rect className="body" x="0" y={-g.boxH} width={len} height={g.boxH} fill={b.ghost ? "none" : KRAFT} stroke={b.ghost ? INK : "none"} strokeWidth="2" strokeDasharray={b.ghost ? "6 5" : undefined} />
                     {!b.ghost && <rect x={len / 2 - (wide ? 9 : 5)} y={-g.boxH} width={wide ? 18 : 10} height={Math.max(6, (g.boxH - lh) / 2 - 2)} fill={TAPE} />}
                     {banded && <rect className="strap" x={b.tied ? -g.sgap - 1 : 0} y={-g.boxH * 0.24} width={len + (b.tied ? g.sgap + 1 : 0)} height="6" fill={BLACK} />}
+                    {cut && <line className="guide" x1={len / 2} x2={len / 2} y1={-g.boxH - 8} y2="0" stroke={INK} strokeWidth="2" strokeDasharray="5 4" />}
                     <g className={`label${pending === b.id ? " pending" : ""}`}>
                       <rect x={lx} y={ly} width={lw} height={lh} fill={b.ghost ? "none" : INK} />
                       {rows.map((t, j) => (
                         <text key={j} x={lx + (wide ? 4 : lw / 2)} y={ly + 4 + (j + 1) * (fs + 3) - 3} textAnchor={wide ? "start" : "middle"} fontSize={fs} fontWeight={j === 0 ? 700 : 400} fill={b.ghost ? INK : BLACK}>{t}</text>
                       ))}
                     </g>
-                    {cut && <line className="guide" x1={len / 2} x2={len / 2} y1={-g.boxH - 8} y2="0" stroke={INK} strokeWidth="2" strokeDasharray="5 4" />}
                     {showSticker(b) && (
                       <g className={`sticker${peel ? " peel" : ""}`} transform={`translate(${len - (wide ? 16 : len / 2)} ${-g.boxH + 4})`}>
                         <circle r={g.phone ? 14 : 19} fill={ORANGE} />

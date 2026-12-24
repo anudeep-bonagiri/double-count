@@ -13,6 +13,12 @@ const NAMES: Record<string, string> = {
   "between-end": "Midnight on the end date",
 };
 const HEADS = ["as written", "plus one row", "the fix"];
+// The wall headline for each door. The numbers are the sample's real answers, pinned by the tests.
+const WALL: Record<string, string[]> = {
+  "fan-out": ["Cut order 7", "in two.", "$300", "becomes $400."],
+  "not-in-null": ["One blank", "label.", "1", "becomes 0."],
+  "between-end": ["Midnight", "order.", "$300", "becomes $400."],
+};
 const SAVED = "Hand-written fix saved with this sample";
 
 type Start = { foot: Answer; lines: Line[] | null };
@@ -306,9 +312,9 @@ export default function Home() {
           sayNow={!!error || stage === "clean" || (!!note && stage === "broken")}
           wall={
             <>
-              <h1><span>Cut order 7</span> <span>in two.</span> <span>$300</span> <span>becomes $400.</span></h1>
+              <h1>{WALL[sampleId].flatMap((w, i) => [<span key={i}>{w}</span>, " "])}</h1>
               <p className="hook">
-                Every box on this belt is a row your query joined. The counter is its SUM, run by DuckDB in this tab.{" "}
+                Every box on this belt is a row your query {sampleId === "fan-out" ? "joined" : "kept"}. The counter is its {measure.split("(")[0].toUpperCase()}, run by DuckDB in this tab.{" "}
                 {sampleId === "fan-out" ? "Swipe across a box." : "Add the one row below."}
               </p>
             </>
