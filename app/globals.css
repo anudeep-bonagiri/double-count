@@ -235,6 +235,7 @@ h1 span:nth-child(odd)::after { content: "\A"; white-space: pre; }
 .second { display: block; width: 100%; min-height: 52px; margin-top: 10px; border: 2px solid var(--ink); background: var(--ink); color: var(--black); font: 400 20px/1 var(--stencil); text-transform: uppercase; white-space: nowrap; }
 .second:disabled { opacity: 0.5; }
 .second:active { transform: scale(0.97); }
+.desk .tables { margin: 0 0 8px; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
 .small { margin: 10px 0 0; font-size: 13px; line-height: 1.45; }
 .more { margin: 8px 0 0; }
 .link { min-height: 44px; text-decoration: underline; text-underline-offset: 3px; font-size: 14px; }

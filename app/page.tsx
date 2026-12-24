@@ -384,7 +384,9 @@ export default function Home() {
                 <b>Finds where AI-written SQL counts a row twice.</b>{" "}
                 Each box is a row {edited ? "your" : "this"} query {sampleId === "fan-out" ? "joined" : "kept"}.{" "}
                 <span className="roomy">The counter is its {measure.split("(")[0].toUpperCase()}, run by DuckDB in this tab.{" "}</span>
-                {sampleId === "fan-out"
+                {edited
+                  ? (stage === "waiting" ? "Press Run my query at the desk below." : "Boxes are drawn for the three samples only.")
+                  : sampleId === "fan-out"
                   ? <><span className="on-phone">Tap</span><span className="on-laptop">Click</span> order 7 to {stage === "broken" ? "replay the cut" : "cut it"}.</>
                   : "Add the one row below."}
               </p>
@@ -407,7 +409,7 @@ export default function Home() {
               </>
             ) : null
           }
-          fixHint={stage === "broken" ? (early ? "" : "pull the switch") : cutId ? "cut a box to compare" : "add the row to compare"}
+          fixHint={stage === "clean" ? "" : stage === "broken" ? (early ? "" : "pull the switch") : cutId ? "cut a box to compare" : "add the row to compare"}
           signBack={fix ? <p className="line green">{fix.result.reason}</p> : null}
         >
           <div className="levers">
@@ -419,7 +421,7 @@ export default function Home() {
             >
               <Knife closed={pulled} />
               <span>
-                <small>{pulled ? "The fix is on" : stage === "broken" ? (early ? "See the fix on the belt: pull this switch" : "Run the fix: pull this switch") : `The fix, after you ${cutId ? "cut a box" : "add the row"}`}</small>
+                <small>{pulled ? "The fix is on" : stage === "clean" ? "Nothing to fix on this run" : stage === "broken" ? (early ? "See the fix on the belt: pull this switch" : "Run the fix: pull this switch") : `The fix, after you ${cutId ? "cut a box" : "add the row"}`}</small>
                 {edited ? "ask Claude for a rewrite" : sample.fixLabel}
               </span>
             </button>
@@ -453,8 +455,11 @@ export default function Home() {
               {ms !== null && <p className="took">Last run of the query: {ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms, measured in this tab.</p>}
             </div>
             <label htmlFor="q">Paste the SQL an AI wrote for you (DuckDB SQL)</label>
+            <p className="tables" id="tables">
+              Tables here: {sample.tables.map((t) => `${t.name}(${t.columns.map((c) => c.name).join(", ")})`).join(", ")}
+            </p>
             <textarea
-              id="q" value={query} spellCheck={false} autoCapitalize="off" autoCorrect="off"
+              id="q" aria-describedby="tables" value={query} spellCheck={false} autoCapitalize="off" autoCorrect="off"
               placeholder="SELECT ..."
               onChange={(e) => edit(e.target.value)}
               rows={Math.max(4, query.split("\n").length + 1)}
