@@ -4,13 +4,15 @@ For analysts who let AI write SQL: the three-row table that proves your query co
 
 Live at https://anudeepb.tech/hackathon/frontier
 
+![The dock after one shipment row is added: the counter reads 0400 as written and 0300 fixed, and the sign says "Order 7 has 2 shipments, so its $100 was counted twice."](docs/dock.png)
+
 ## What runs today
 
 One page, drawn as a loading dock. A belt carries one box per row the query joined. An eye counts each box as it passes, and a counter with number wheels shows the total. The page opens on the first sample: order 7 ($100) and order 8 ($200) stand on the belt and the counter reads 300. Nothing rolls until DuckDB has answered in your browser.
 Then the cut plays by itself, once, a moment later. The cut adds one shipment row and reruns the query, and the saved rewrite runs on the same table. Only then does anything move. The box becomes two, the eye counts order 7 a second time, the "as written" window flips from 300 to 400, the "fixed" window under it shows 300, and a sign says what happened in one sentence. The belt stops there.
 Tap or click the cut box to replay it. A click or a key press before the cut hands it to you: tap the order 7 box, or swipe down across it. "Start over" puts the box back.
 Pull the switch marked "count orders, not boxes" to see the rewrite on the belt: the eye counts each order once.
-Doors 1, 2 and 3 on the floor are the three samples. On doors 2 and 3 a button adds the one row. Below the dock is the dispatch desk: paste your own query and press "Run my query". It runs against the sample tables. "Show the rows" opens the plain table of rows and the three totals.
+Doors 1, 2 and 3 on the floor are the three samples. On doors 2 and 3 a button adds the one row. Below the dock is the dispatch desk: paste your own query and press "Run my query". It runs against the sample tables, and their table and column names are printed above the box. "Show the rows" opens the plain table of rows and the three totals.
 Boxes are drawn only for the three samples and their saved fixes, and only when they add up to the real answer. For an edited query or a rewrite from Claude the belt is empty and the counter shows the totals alone. Only order 7 can be cut.
 The "belt" and "sound" switches are at the top of the dispatch desk, with the time of the last run. "belt" stops the belt and "sound" turns on belt and counter sounds. With reduced motion set, the page opens on the finished cut with both numbers, the dock stands still, and it works by tap.
 
@@ -26,7 +28,7 @@ Then a fix is rerun on the same breaking table. It is shown only if it gives the
 
 - The query runs in DuckDB WASM inside the browser tab. No table rows leave the page.
 - The engine downloads one file, its JSON extension, from extensions.duckdb.org the first time it reads a query.
-- "Ask Claude for a fix" sends the query text, the column names and types, and the name of the failed check. It sends no rows.
+- "Ask Claude for a rewrite" sends the query text, the column names and types, and the name of the failed check. It sends no rows.
 
 ## Not built yet
 
@@ -46,14 +48,18 @@ Needs Node 22 or newer. The browser tests need Google Chrome.
 
 ```
 npm install
-npm test               # 20 tests of the three checks and the listed lines, on DuckDB WASM under Node
+npm test               # 22 tests of the three checks and the listed lines, on DuckDB WASM under Node
 npm run dev            # the page, at http://localhost:3000
 npm run spike          # DuckDB WASM in headless Chrome, the request list, and one Claude call
 node scripts/e2e.mjs   # walks the page in headless Chrome: 300, one row added, 400, fix, 300 beside it
 node scripts/drive.mjs  # with the page running on port 5533: swipes the cut and saves pictures in shots/
 ```
 
-"Ask Claude for a fix" and the Claude part of the spike need `ANTHROPIC_API_KEY` in `.env.local`. Without it the page says Claude is not connected and the saved fixes still work.
+Stop `npm run dev` before `npm run spike` or `node scripts/e2e.mjs`, or pass `E2E_URL=http://localhost:3000` to the walk. Each starts its own dev server, and Next allows one per folder.
+
+`npm run spike` opens the test page at [app/spike/page.tsx](app/spike/page.tsx), so that page is also on the live site at /spike. `node spike/browser.mjs` runs the first spike on the blank page in spike/web. Both runs are recorded in [docs/PROOF.md](docs/PROOF.md).
+
+"Ask Claude for a rewrite" and the Claude part of the spike need `ANTHROPIC_API_KEY` in `.env.local`. Without it the page says Claude is not connected and the saved fixes still work.
 
 The benchmark step needs Python with `sqlglot` and `duckdb`, and a clone of the BIRD Mini-Dev repo:
 
@@ -63,4 +69,17 @@ python -I spike/bird.py <path to mini_dev> 500
 
 ## How the fan-out check decides
 
-It reads DuckDB's own parser output (`json_serialize_sql`) to find which table each SUM, COUNT or AVG comes from and which columns the join uses. It then adds one row to a joined table that no total comes from. If the answer moves, a row on the other side was counted again. A table joined on its own `id` column is treated as the one side and is not given a second row.
+It reads DuckDB's own parser output (`json_serialize_sql`) to find which table each SUM, COUNT or AVG comes from and which columns the join uses. It then adds one row to a joined table that no total comes from. If the answer moves, a row on the other side was counted again. A table joined on its own `id` column is treated as the one side and is not given a second row. COUNT(*) names no column, so it is read as a count of the first table in its FROM.
+
+Where it is in the code:
+
+- [lib/checks.ts](lib/checks.ts): `parse` calls `json_serialize_sql`, `checkFanOut` picks the table and adds the row, and `verifyFix` reruns a rewrite on the starting table and the breaking table.
+- [app/api/rewrite/route.ts](app/api/rewrite/route.ts): the one call to Claude.
+- [test/checks.test.ts](test/checks.test.ts): the 22 tests. One of them feeds `verifyFix` a DISTINCT rewrite, and it is rejected because the sum still moves.
+
+## What it is made with
+
+- I built this with the AI coding assistant Claude Code, from my own idea and choices.
+- The page calls the Claude API (claude-sonnet-5-6) for one button, "Ask Claude for a rewrite".
+- Open-source parts: Next.js, React, DuckDB WASM, TypeScript, Vitest, Playwright, and the fonts Saira Stencil One and Sometype Mono. The benchmark step uses Python, sqlglot and DuckDB.
+- Data: BIRD Mini-Dev (CC BY-SA 4.0) for the benchmark step. The sample rows on the page are made up.
