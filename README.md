@@ -6,6 +6,8 @@ Live at https://anudeepb.tech/hackathon/frontier
 
 ![The dock after one shipment row is added: the counter reads 0400 as written and 0300 fixed, and the sign says "Order 7 has 2 shipments, so its $100 was counted twice."](docs/dock.png)
 
+![Order 7 splits into two boxes and the total jumps from 300 to 400](docs/media/cut.gif)
+
 ## What runs today
 
 One page, drawn as a loading dock. A belt carries one box per row the query joined. An eye counts each box as it passes, and a counter with number wheels shows the total. The page opens on the first sample: order 7 ($100) and order 8 ($200) stand on the belt and the counter reads 300. Nothing rolls until DuckDB has answered in your browser.
