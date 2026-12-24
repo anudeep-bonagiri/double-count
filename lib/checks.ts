@@ -18,7 +18,12 @@ export type CheckResult = {
   after?: Answer;
   added?: { table: string; row: Cell[] };
   breakingTables?: Table[];
+  cell?: Moved; // the one number that moved, when the answer has more than one
+  held?: number[]; // the columns the added row should not move. Missing means all of them
+  measure?: Ref; // the column the moved total adds up
 };
+/** One number inside an answer: its column, and the group it belongs to when there are several rows. */
+export type Moved = { col: number; name: string; keyCol: number; key: string | null; from: string | null; to: string | null };
 
 type Node = Record<string, unknown>;
 type Ref = { table: string; column: string };
@@ -26,7 +31,11 @@ type Ref = { table: string; column: string };
 const lit = (v: Cell) =>
   v === null ? "NULL" : typeof v === "number" ? String(v) : `'${v.replace(/'/g, "''")}'`;
 const ident = (s: string) => `"${s.replace(/"/g, '""')}"`;
-const clean = (q: string) => q.trim().replace(/;+\s*$/, "");
+/** A query as people paste it: out of a code fence, with no closing semicolon or comment after it. */
+export function clean(q: string): string {
+  const fenced = /```(?:\w+)?[ \t]*\n([\s\S]*?)```/.exec(q);
+  return (fenced ? fenced[1] : q).trim().replace(/(?:;\s*(?:--[^\n]*)?\s*)+$/, "");
+}
 
 export async function loadTables(run: Run, tables: Table[]): Promise<void> {
   for (const t of tables) {
@@ -40,7 +49,7 @@ export async function loadTables(run: Run, tables: Table[]): Promise<void> {
 }
 
 export async function answer(run: Run, query: string): Promise<Answer> {
-  return run(`SELECT COLUMNS(*)::VARCHAR FROM (${clean(query)}) AS double_count_q`);
+  return run(`SELECT COLUMNS(*)::VARCHAR FROM (${clean(query)}\n) AS double_count_q`);
 }
 
 export async function answerOn(run: Run, query: string, tables: Table[]): Promise<Answer> {
@@ -48,7 +57,27 @@ export async function answerOn(run: Run, query: string, tables: Table[]): Promis
   return answer(run, query);
 }
 
-export const same = (a: Answer, b: Answer) => JSON.stringify(a.rows) === JSON.stringify(b.rows);
+const bag = (rows: (string | null)[][]) => JSON.stringify(rows.map((r) => JSON.stringify(r)).sort());
+/** Same rows in any order: a query with no ORDER BY may hand its groups back in a different one. */
+export const same = (a: Answer, b: Answer) => bag(a.rows) === bag(b.rows);
+const only = (a: Answer, cols: number[]): Answer => ({ columns: cols.map((c) => a.columns[c]), rows: a.rows.map((r) => cols.map((c) => r[c])) });
+
+/** The first number that changed between two answers, matched by group and not by position. */
+function movedCell(before: Answer, after: Answer, totals: number[], held: number[]): Moved | undefined {
+  const keyCol = before.columns.findIndex((_, i) => !totals.includes(i));
+  for (const [i, row] of before.rows.entries()) {
+    const now = keyCol < 0 || before.rows.length === 1 ? after.rows[i] : after.rows.find((r) => r[keyCol] === row[keyCol]);
+    const col = now ? held.find((c) => now[c] !== row[c]) : undefined;
+    if (now && col !== undefined) return { col, name: before.columns[col], keyCol, key: before.rows.length > 1 && keyCol >= 0 ? row[keyCol] : null, from: row[col], to: now[col] };
+  }
+}
+
+/** The number to print for an answer: the one that moved if that is known, else the whole answer. */
+export function pick(a: Answer, cell?: Moved): string {
+  if (!cell) return show(a);
+  const row = cell.key === null ? a.rows[0] : a.rows.find((r) => r[cell.keyCol] === cell.key);
+  return row?.[cell.col] ?? "NULL";
+}
 
 /** One short text for an answer: the value if it is a single cell, else a row count. */
 export function show(a: Answer): string {
@@ -145,7 +174,13 @@ export async function checkFanOut(run: Run, query: string, tables: Table[]): Pro
   if (shape.tables.length < 2)
     return { check, status: "not-applicable", sentence: "The query reads one table, so no join can repeat a row." };
 
-  const measures: (Ref & { fn: string })[] = [];
+  type Measure = Ref & { fn: string; star?: boolean };
+  const measures: Measure[] = [];
+  // COUNT(*) AS shipments says what it counts. Any other COUNT(*) is read as a count of the first table in its FROM.
+  const named = (item: unknown) => {
+    const alias = String((item as Node | undefined)?.alias ?? "").toLowerCase();
+    return alias ? shape.tables.find((t) => alias.includes(singular(t.toLowerCase()))) : undefined;
+  };
   const links: [Ref, Ref][] = [];
   walk(ast, (n) => {
     const fn = typeof n.function_name === "string" ? n.function_name.toLowerCase() : "";
@@ -161,13 +196,13 @@ export async function checkFanOut(run: Run, query: string, tables: Table[]): Pro
       if (a && b && a.table !== b.table) links.push([a, b]);
     }
   });
-  // COUNT(*) names no column. It is read as a count of the first table in its FROM.
   walk(ast, (n) => {
     if (n.type !== "SELECT_NODE") return;
     let first = n.from_table as Node | undefined;
     while (first?.type === "JOIN") first = first.left as Node | undefined;
     const table = first?.type === "BASE_TABLE" ? shape.aliases.get(String(first.table_name).toLowerCase()) : undefined;
     if (!table) return;
+    let counts = table;
     const scan = (x: unknown) => {
       if (Array.isArray(x)) return x.forEach(scan);
       if (!x || typeof x !== "object") return;
@@ -176,25 +211,61 @@ export async function checkFanOut(run: Run, query: string, tables: Table[]): Pro
       const fn = typeof f.function_name === "string" ? f.function_name.toLowerCase() : "";
       const args = Array.isArray(f.children) ? (f.children as Node[]) : [];
       const star = fn === "count_star" || (fn === "count" && !f.distinct && args.length > 0 && args.every((c) => c.class === "CONSTANT"));
-      if (f.class === "FUNCTION" && star) measures.push({ table, column: "*", fn: "count" });
+      if (f.class === "FUNCTION" && star) measures.push({ table: counts, column: "*", fn: "count", star: counts === table });
       else Object.values(f).forEach(scan);
     };
-    scan([n.select_list, n.having, n.qualify, n.modifiers]);
+    for (const item of (n.select_list as Node[] | undefined) ?? []) { counts = named(item) ?? table; scan(item); }
+    counts = table;
+    scan([n.having, n.qualify, n.modifiers]);
   });
   if (!measures.length)
     return { check, status: "not-applicable", sentence: "The query has no SUM, COUNT or AVG that can be tied to one table." };
 
+  // Each column of the answer on its own: SUM(o.amount) should not move when a shipment is added, even if COUNT(s.id) next to it should.
+  const top = ((ast.statements as Node[] | undefined)?.[0]?.node ?? {}) as Node;
+  const items = top.type === "SELECT_NODE" && Array.isArray(top.select_list) ? (top.select_list as Node[]) : [];
+  const from = (() => {
+    let first = top.from_table as Node | undefined;
+    while (first?.type === "JOIN") first = first.left as Node | undefined;
+    return first?.type === "BASE_TABLE" ? shape.aliases.get(String(first.table_name).toLowerCase()) : undefined;
+  })();
+  const plain = items.every((i) => i.class !== "STAR");
+  const perColumn: Set<string>[] = items.map((item) => {
+    const out = new Set<string>();
+    const scan = (x: unknown) => {
+      if (Array.isArray(x)) return x.forEach(scan);
+      if (!x || typeof x !== "object") return;
+      const f = x as Node;
+      if (f.type === "SELECT_NODE") return;
+      const fn = typeof f.function_name === "string" ? f.function_name.toLowerCase() : "";
+      if (f.class === "FUNCTION" && ["sum", "count", "avg", "count_star"].includes(fn) && !f.distinct) {
+        let tied = false;
+        walk(f.children, (c) => { const ref = resolve(c, shape, tables); if (ref) { out.add(ref.table); tied = true; } });
+        const home = named(item) ?? from;
+        if (!tied && home) out.add(home);
+        return;
+      }
+      Object.values(f).forEach(scan);
+    };
+    scan(item);
+    return out;
+  });
+  const totals = perColumn.flatMap((t, i) => (t.size ? [i] : []));
+
   const measured = new Set(measures.map((m) => m.table));
   const others = shape.tables.filter((t) => !measured.has(t));
-  if (!others.length)
+  const heldFor = (name: string) => (others.includes(name) ? undefined : totals.filter((i) => !perColumn[i].has(name)));
+  const mixed = plain ? shape.tables.filter((t) => measured.has(t) && heldFor(t)!.length > 0) : [];
+  if (!others.length && !mixed.length)
     return { check, status: "not-applicable", sentence: "Every joined table feeds a total, so a new row is meant to move the answer." };
 
   // A table joined on its own id is the one side of the join. A second row with
   // the same id is not a change that can happen, so it is not tried.
   const joinColsOf = (name: string) => links.flat().filter((r) => r.table === name).map((r) => r.column);
-  const tried = others.filter((name) => !joinColsOf(name).some((c) => c.toLowerCase() === "id"));
+  const open = [...others, ...mixed];
+  const tried = open.filter((name) => !joinColsOf(name).some((c) => c.toLowerCase() === "id"));
   if (!tried.length)
-    return { check, status: "not-applicable", sentence: `${cap(others.join(" and "))} ${others.length === 1 ? "is" : "are"} joined on ${others.length === 1 ? "its" : "their"} own id, so no second row can be added there.` };
+    return { check, status: "not-applicable", sentence: `${cap(open.join(" and "))} ${open.length === 1 ? "is" : "are"} joined on ${open.length === 1 ? "its" : "their"} own id, so no second row can be added there.` };
 
   const before = await answerOn(run, query, tables);
   for (const name of tried) {
@@ -204,24 +275,32 @@ export async function checkFanOut(run: Run, query: string, tables: Table[]): Pro
       const added = newRowFrom(t, row, joinCols);
       const breakingTables = withRow(tables, name, added);
       const after = await answerOn(run, query, breakingTables);
-      if (same(before, after)) continue;
+      const held = heldFor(name);
+      if (held) {
+        // New groups cannot be lined up with the old ones, so only the same groups are compared.
+        const cols = before.columns.map((_, i) => i).filter((i) => held.includes(i) || !totals.includes(i));
+        if (before.rows.length !== after.rows.length || same(only(before, cols), only(after, cols))) continue;
+      } else if (same(before, after)) continue;
+      const cell = before.rows.length === 1 && before.columns.length === 1 ? undefined : movedCell(before, after, totals, held ?? before.columns.map((_, i) => i));
+      const own = cell && perColumn[cell.col]?.size ? perColumn[cell.col] : measured;
 
-      let sentence = `One more row in ${name} moved the answer from ${show(before)} to ${show(after)}, but no total in the query comes from ${name}.`;
-      const link = links.find(([a, b]) => (a.table === name && measured.has(b.table)) || (b.table === name && measured.has(a.table)));
+      let sentence = `One more row in ${name} moved ${cell ? cell.name : "the answer"} from ${pick(before, cell)} to ${pick(after, cell)}, but that total does not come from ${name}.`;
+      let measure: Measure | undefined;
+      const link = links.find(([a, b]) => (a.table === name && own.has(b.table)) || (b.table === name && own.has(a.table)));
       if (link) {
         const [mine, theirs] = link[0].table === name ? link : [link[1], link[0]];
         const key = added[colIndex(t, mine.column)];
         const n = breakingTables.find((x) => x.name === name)!.rows.filter((r) => r[colIndex(t, mine.column)] === key).length;
         const m = tableOf(tables, theirs.table);
-        const measure = measures.find((x) => x.table === theirs.table)!;
+        measure = measures.find((x) => x.table === theirs.table)!;
         const hit = m.rows.find((r) => r[colIndex(m, theirs.column)] === key);
         if (hit && measure.fn !== "count") {
           sentence = `${cap(singular(m.name))} ${key} has ${n} ${n === 1 ? singular(name) : name}, so its ${money(measure.column, hit[colIndex(m, measure.column)])} was counted ${times(n)}.`;
         } else if (hit) {
-          sentence = `${cap(singular(m.name))} ${key} has ${n} ${n === 1 ? singular(name) : name}, so it was counted ${times(n)}.`;
+          sentence = `${cap(singular(m.name))} ${key} has ${n} ${n === 1 ? singular(name) : name}, so it was counted ${times(n)}.${measure.star ? ` That is right for ${name}, wrong for ${m.name}.` : ""}`;
         }
       }
-      return { check, status: "broken", sentence, before, after, added: { table: name, row: added }, breakingTables };
+      return { check, status: "broken", sentence, before, after, added: { table: name, row: added }, breakingTables, cell, held, measure };
     }
   }
   return { check, status: "holds", before, sentence: `A second row was added to ${tried.join(" and ")} for each key in turn. The answer stayed at ${show(before)}.` };
@@ -323,18 +402,56 @@ export type FixResult = {
   onBreaking?: Answer; // the rewrite on the breaking table
 };
 
-/** A rewrite is shown only if it gives the old answer on the starting table and does not move on the breaking table. */
-export async function verifyFix(run: Run, original: string, rewrite: string, start: Table[], breaking: Table[]): Promise<FixResult> {
+/** The tables with every value of one column made equal, so a fix cannot pass only because two rows happen to differ. */
+const levelled = (tables: Table[], ref: Ref): Table[] =>
+  tables.map((t) => {
+    const i = t.name === ref.table ? colIndex(t, ref.column) : -1;
+    return i < 0 || !t.rows.length ? t : { ...t, rows: t.rows.map((r) => r.map((v, j) => (j === i ? t.rows[0][i] : v))) };
+  });
+
+/**
+ * A rewrite is shown only if it gives the old answer on the starting table and does not move on the breaking table.
+ * Both are run twice: as they are, and again with every amount the same, which is what catches SUM(DISTINCT amount).
+ */
+export async function verifyFix(run: Run, original: string, rewrite: string, start: Table[], breaking: Table[], broken?: Pick<CheckResult, "cell" | "held" | "measure">): Promise<FixResult> {
   try {
+    const { cell, held, measure } = broken ?? {};
+    const steady = (onStart: Answer, onBreaking: Answer, moved: Answer) => {
+      if (!held) return same(onStart, onBreaking);
+      const keep = onStart.columns.map((_, i) => i).filter((i) => held.includes(i));
+      const rest = onStart.columns.map((_, i) => i).filter((i) => !held.includes(i));
+      return same(only(onStart, keep), only(onBreaking, keep)) && same(only(moved, rest), only(onBreaking, rest));
+    };
     const want = await answerOn(run, original, start);
     const onStart = await answerOn(run, rewrite, start);
+    const moved = held ? await answerOn(run, original, breaking) : want;
     const onBreaking = await answerOn(run, rewrite, breaking);
     if (!same(want, onStart))
-      return { holds: false, onStart, onBreaking, reason: `The rewrite gives ${show(onStart)} on the starting table. The query gave ${show(want)}.` };
-    if (!same(onStart, onBreaking))
-      return { holds: false, onStart, onBreaking, reason: `The rewrite still moves: ${show(onStart)} became ${show(onBreaking)} on the breaking table.` };
-    return { holds: true, onStart, onBreaking, reason: `Same table, rewritten query: the answer stays at ${show(onBreaking)}.` };
+      return { holds: false, onStart, onBreaking, reason: `The rewrite gives ${pick(onStart, cell)} on the starting table. The query gave ${pick(want, cell)}.` };
+    if (!steady(onStart, onBreaking, moved))
+      return { holds: false, onStart, onBreaking, reason: `The rewrite still moves: ${pick(onStart, cell)} became ${pick(onBreaking, cell)} on the breaking table.` };
+    if (measure && measure.column !== "*" && measure.column.toLowerCase() !== "id") {
+      const evenStart = levelled(start, measure), evenBreaking = levelled(breaking, measure);
+      const evenWant = await answerOn(run, original, evenStart);
+      const even = await answerOn(run, rewrite, evenStart);
+      if (!same(evenWant, even))
+        return { holds: false, onStart, onBreaking, reason: `It only works while every ${singular(measure.table)} has a different ${measure.column}. With equal ones it gives ${pick(even, cell)}, not ${pick(evenWant, cell)}.` };
+      if (!steady(even, await answerOn(run, rewrite, evenBreaking), held ? await answerOn(run, original, evenBreaking) : evenWant))
+        return { holds: false, onStart, onBreaking, reason: `The rewrite still moves when every ${singular(measure.table)} has the same ${measure.column}.` };
+    }
+    return { holds: true, onStart, onBreaking, reason: `Same table, rewritten query: the answer stays at ${pick(onBreaking, cell)}.` };
   } catch (err) {
     return { holds: false, reason: `The rewrite did not run: ${(err as Error).message.split("\n")[0]}` };
   }
+}
+
+/** DuckDB's error in words for someone who does not know which tables are here. */
+export function explain(message: string, tables: Table[]): string {
+  const first = message.split("\n")[0];
+  const have = tables.map((t) => `${t.name} (${t.columns.map((c) => c.name).join(", ")})`).join(" and ");
+  const table = /Table with name "?([\w.]+)"? does not exist/i.exec(first)?.[1];
+  if (table) return `There is no table called ${table} here. Try your query on ${have}.`;
+  const column = /(?:column|Column) (?:named |with name )?"?([\w.]+)"? (?:not found|does not exist)/i.exec(first)?.[1] ?? /does not have a column named "?(\w+)"?/i.exec(first)?.[1];
+  if (column) return `There is no column called ${column} here. The tables are ${have}.`;
+  return `DuckDB could not run this query: ${first}`;
 }

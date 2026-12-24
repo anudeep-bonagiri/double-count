@@ -208,6 +208,9 @@ h1 span:nth-child(odd)::after { content: "\A"; white-space: pre; }
   .floor { gap: 8px 40px; }
 }
 
+/* The query never slides under the sign, however long its lines are. */
+@media (min-width: 1100px) { .wall { grid-template-columns: 420px minmax(0, auto); } }
+
 /* Tablet: the sign and the query do not both fit beside the counter. */
 @media (min-width: 720px) and (max-width: 1099px) { .told .slips { display: none; } }
 

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from "vitest";
-import { answerOn, checkBetweenEnd, checkFanOut, checkNotInNull, runChecks, show, verifyFix, type Run } from "../lib/checks";
+import { answerOn, checkBetweenEnd, checkFanOut, checkNotInNull, runChecks, show, verifyFix, explain, type Run } from "../lib/checks";
 import { samples } from "../lib/samples";
 import { buildRows, footsTo, listLines } from "../lib/lines";
 import { beltBoxes, beltTotal } from "../lib/belt";
@@ -68,7 +68,7 @@ describe("fan-out", () => {
     expect(r.status).toBe("broken");
     expect(show(r.before!)).toBe("2");
     expect(show(r.after!)).toBe("3");
-    expect(r.sentence).toBe("Order 7 has 2 shipments, so it was counted twice.");
+    expect(r.sentence).toBe("Order 7 has 2 shipments, so it was counted twice. That is right for shipments, wrong for orders.");
     const fix = await verifyFix(run, q, "SELECT COUNT(*) AS n FROM orders o WHERE EXISTS (SELECT 1 FROM shipments s WHERE s.order_id = o.id)", s.tables, r.breakingTables!);
     expect(fix.holds).toBe(true);
   });
@@ -85,6 +85,90 @@ describe("fan-out", () => {
     const s = sample("fan-out");
     const r = await checkFanOut(run, s.fix, s.tables);
     expect(r.status).toBe("holds");
+  });
+});
+
+describe("queries people really paste", () => {
+  const shop = samples[0].tables;
+  const JOINED = "FROM orders o\nJOIN shipments s ON s.order_id = o.id";
+
+  test("two totals: the revenue is tested on its own, although the count next to it should move", async () => {
+    const q = `SELECT SUM(o.amount) AS revenue, COUNT(s.id) AS shipments\n${JOINED}`;
+    const r = await checkFanOut(run, q, shop);
+    expect(r.status).toBe("broken");
+    expect(r.sentence).toBe("Order 7 has 2 shipments, so its $100 was counted twice.");
+    expect([r.cell!.name, r.cell!.from, r.cell!.to]).toEqual(["revenue", "300", "400"]);
+    const good = "SELECT (SELECT SUM(amount) FROM orders o WHERE EXISTS (SELECT 1 FROM shipments s WHERE s.order_id = o.id)) AS revenue, (SELECT COUNT(*) FROM shipments) AS shipments";
+    expect((await verifyFix(run, q, good, shop, r.breakingTables!, r)).holds).toBe(true);
+    const lazy = `SELECT SUM(o.amount) AS revenue, 2 AS shipments\n${JOINED}`;
+    expect((await verifyFix(run, q, lazy, shop, r.breakingTables!, r)).holds).toBe(false);
+  });
+
+  test("both totals from the many side: nothing to report", async () => {
+    const r = await checkFanOut(run, `SELECT COUNT(s.id) AS a, COUNT(s.carrier) AS b\n${JOINED}`, shop);
+    expect(r.status).toBe("not-applicable");
+  });
+
+  test("SUM(DISTINCT amount) is rejected: it only works while no two orders cost the same", async () => {
+    const r = await checkFanOut(run, samples[0].query, shop);
+    const fix = await verifyFix(run, samples[0].query, `SELECT SUM(DISTINCT o.amount) AS revenue\n${JOINED}`, shop, r.breakingTables!, r);
+    expect(fix.holds).toBe(false);
+    expect(fix.reason).toBe("It only works while every order has a different amount. With equal ones it gives 100, not 200.");
+  });
+
+  test("revenue by group names the group and the number that moved", async () => {
+    const r = await checkFanOut(run, `SELECT s.carrier, SUM(o.amount) AS revenue\n${JOINED}\nGROUP BY s.carrier`, shop);
+    expect(r.status).toBe("broken");
+    expect([r.cell!.key, r.cell!.name, r.cell!.from, r.cell!.to]).toEqual(["UPS", "revenue", "100", "200"]);
+  });
+
+  test("COUNT(*) AS shipments says what it counts and is left alone", async () => {
+    expect((await checkFanOut(run, `SELECT COUNT(*) AS shipments\n${JOINED}`, shop)).status).toBe("not-applicable");
+    expect((await checkFanOut(run, `SELECT COUNT(*) AS orders_shipped\n${JOINED}`, shop)).status).toBe("broken");
+  });
+
+  test("a code fence, a closing semicolon and a last comment all run", async () => {
+    const fenced = "Here is your query:\n```sql\nSELECT SUM(amount) AS n FROM orders;\n```\nIt adds up the orders.";
+    for (const q of [fenced, "SELECT SUM(amount) AS n FROM orders; -- total", "SELECT SUM(amount) AS n FROM orders -- total", "SELECT SUM(amount) AS n FROM orders;;\n"])
+      expect(show(await answerOn(run, q, shop))).toBe("300");
+  });
+
+  test("a table or column that is not here is named, with the ones that are", async () => {
+    const say = async (q: string) => answerOn(run, q, shop).then(() => "ran", (e) => explain((e as Error).message, shop));
+    expect(await say("SELECT SUM(total) FROM invoices")).toBe("There is no table called invoices here. Try your query on orders (id, customer, amount) and shipments (id, order_id, carrier).");
+    expect(await say("SELECT SUM(price) FROM orders")).toContain("There is no column called price here.");
+  });
+});
+
+// 16 ways people write this, 10 that count an order twice and 6 that do not. The two it misses are listed as missed on purpose.
+describe("the fan-out check on 16 everyday queries", () => {
+  const J = "FROM orders o JOIN shipments s ON s.order_id = o.id";
+  const wrong: [string, string, "caught" | "missed"][] = [
+    ["two totals by customer", `SELECT o.customer, SUM(o.amount) AS r, COUNT(*) AS shipments ${J} GROUP BY o.customer`, "caught"],
+    ["average", `SELECT AVG(o.amount) AS a ${J}`, "caught"],
+    ["inside a WITH", "WITH x AS (SELECT o.id, o.amount FROM orders o JOIN shipments s ON s.order_id = o.id) SELECT SUM(amount) AS t FROM x", "caught"],
+    ["left join", "SELECT SUM(o.amount) AS t FROM orders o LEFT JOIN shipments s ON s.order_id = o.id", "caught"],
+    ["by carrier, sorted by the total", `SELECT s.carrier, SUM(o.amount) AS r ${J} GROUP BY 1 ORDER BY 2 DESC`, "caught"],
+    ["comma join", "SELECT SUM(o.amount) AS t FROM orders o, shipments s WHERE s.order_id = o.id", "caught"],
+    ["rounded, next to a count", `SELECT ROUND(SUM(o.amount) / 100.0, 2) AS t, COUNT(DISTINCT s.id) AS c ${J}`, "caught"],
+    ["only customers with several rows", `SELECT o.customer, SUM(o.amount) AS t ${J} GROUP BY 1 HAVING COUNT(*) > 1`, "caught"],
+    ["a window total", `SELECT o.id, SUM(o.amount) OVER () AS t ${J}`, "missed"],
+    ["a total inside CASE", `SELECT SUM(CASE WHEN s.carrier = 'UPS' THEN o.amount ELSE 0 END) AS ups ${J}`, "missed"],
+  ];
+  const right: [string, string][] = [
+    ["distinct orders", `SELECT COUNT(DISTINCT o.id) AS n ${J}`],
+    ["the largest order", `SELECT MAX(o.amount) AS m ${J}`],
+    ["deduplicated in a WITH", "WITH x AS (SELECT DISTINCT o.id, o.amount FROM orders o JOIN shipments s ON s.order_id = o.id) SELECT SUM(amount) AS t FROM x"],
+    ["shipments grouped before the join", "SELECT SUM(o.amount) AS t FROM orders o JOIN (SELECT order_id, COUNT(*) AS c FROM shipments GROUP BY order_id) s ON s.order_id = o.id"],
+    ["no join", "SELECT SUM(amount) AS t FROM orders"],
+    ["no total", `SELECT * ${J}`],
+  ];
+  test.each(wrong)("%s", async (_, q, want) => {
+    const r = await checkFanOut(run, q, samples[0].tables);
+    expect(r.status === "broken" ? "caught" : "missed").toBe(want);
+  });
+  test.each(right)("%s is left alone", async (_, q) => {
+    expect((await checkFanOut(run, q, samples[0].tables)).status).not.toBe("broken");
   });
 });
 

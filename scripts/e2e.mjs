@@ -11,7 +11,7 @@ import { chromium } from "playwright-core";
 // Next allows one dev server per folder. If one is already running, pass its address: E2E_URL=http://localhost:5533 node scripts/e2e.mjs
 const PORT = 3918;
 const BASE = process.env.E2E_URL ?? `http://localhost:${PORT}`;
-const server = process.env.E2E_URL ? null : spawn("npx", ["next", "dev", "-p", String(PORT)], { stdio: "ignore", detached: true });
+const server = process.env.E2E_URL ? null : spawn("npm", ["run", "dev", "--", "-p", String(PORT)], { stdio: "ignore", detached: true });
 const stop = () => { try { if (server) process.kill(-server.pid); } catch {} };
 process.on("exit", stop);
 let failed = false;
@@ -97,7 +97,7 @@ try {
   await page.click("#check");
   await page.locator(".line.red").waitFor({ timeout: 60000 });
   expect("COUNT(*) over the join, one row added", await win("written"), "3");
-  expect("COUNT(*) sign", await page.locator(".line.red").textContent(), "Order 7 has 2 shipments, so it was counted twice.");
+  expect("COUNT(*) sign", await page.locator(".line.red").textContent(), "Order 7 has 2 shipments, so it was counted twice. That is right for shipments, wrong for orders.");
   // A query no check applies to must not read as a pass.
   await page.fill("#q", "SELECT MAX(amount) FROM orders");
   await page.click("#check");

@@ -20,6 +20,8 @@ async function start(): Promise<Run> {
   const db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), worker);
   await db.instantiate(bundle.mainModule);
   const conn = await db.connect();
+  // The JSON extension comes from this site too, so nothing is asked of any other host.
+  for (const setting of ["custom_extension_repository", "autoinstall_extension_repository"]) await conn.query(`SET ${setting} = '${base}ext'`);
   return async (sql: string): Promise<Answer> => {
     const table = await conn.query(sql);
     const columns = table.schema.fields.map((f) => f.name);

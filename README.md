@@ -24,12 +24,12 @@ The "belt" and "sound" switches are above the paste box, with the time of the la
 | NULL inside NOT IN | a row whose key is NULL in the inner table | 1 becomes 0 |
 | Midnight on the end date | a row at 00:00:00 on the BETWEEN end date | 300 becomes 400, and the same row one second later is not counted |
 
-Then a fix is rerun on the same breaking table. It is shown only if it gives the old answer on the starting table and stops moving on the breaking table. The fix is either the hand-written one saved with each sample or a rewrite from Claude (claude-sonnet-5-6).
+Then a fix is rerun on the same breaking table. It is shown only if it gives the old answer on the starting table and stops moving on the breaking table. Then both are run again with every amount the same, which is what catches `SUM(DISTINCT amount)`: it looks right only while no two orders cost the same. The fix is either the hand-written one saved with each sample or a rewrite from Claude (claude-sonnet-5-6).
 
 ## Where your data goes
 
 - The query runs in DuckDB WASM inside the browser tab. No table rows leave the page.
-- The engine downloads one file, its JSON extension, from extensions.duckdb.org the first time it reads a query.
+- The engine and its JSON extension are served by this site, so the page asks no other host for anything. The extension files in `engine/` are DuckDB's own signed builds for v1.5.4 (MIT).
 - "Ask Claude for a rewrite" sends the query text, the column names and types, and the name of the failed check. It sends no rows.
 
 ## Not built yet
@@ -50,7 +50,7 @@ Needs Node 22 or newer. The browser tests need Google Chrome.
 
 ```
 npm install
-npm test               # 22 tests of the three checks and the listed lines, on DuckDB WASM under Node
+npm test               # 45 tests of the three checks, 16 everyday queries and the listed lines, on DuckDB WASM under Node
 npm run dev            # the page, at http://localhost:3000
 npm run spike          # DuckDB WASM in headless Chrome, the request list, and one Claude call
 node scripts/e2e.mjs   # walks the page in headless Chrome: 300, one row added, 400, fix, 300 beside it
@@ -61,7 +61,7 @@ Stop `npm run dev` before `npm run spike` or `node scripts/e2e.mjs`, or pass `E2
 
 `npm run spike` opens the test page at [app/spike/page.tsx](app/spike/page.tsx), so that page is also on the live site at /spike. `node spike/browser.mjs` runs the first spike on the blank page in spike/web. Both runs are recorded in [docs/PROOF.md](docs/PROOF.md).
 
-"Ask Claude for a rewrite" and the Claude part of the spike need `ANTHROPIC_API_KEY` in `.env.local`. Without it the page says Claude is not connected and the saved fixes still work.
+"Ask Claude for a rewrite" and the Claude part of the spike need `ANTHROPIC_API_KEY` in `.env.local`. Without it the button is hidden and the saved fixes still work.
 
 The benchmark step needs Python with `sqlglot` and `duckdb`, and a clone of the BIRD Mini-Dev repo:
 
@@ -71,7 +71,11 @@ python -I spike/bird.py <path to mini_dev> 500
 
 ## How the fan-out check decides
 
-It reads DuckDB's own parser output (`json_serialize_sql`) to find which table each SUM, COUNT or AVG comes from and which columns the join uses. It then adds one row to a joined table that no total comes from. If the answer moves, a row on the other side was counted again. A table joined on its own `id` column is treated as the one side and is not given a second row. COUNT(*) names no column, so it is read as a count of the first table in its FROM.
+It reads DuckDB's own parser output (`json_serialize_sql`) to find which table each SUM, COUNT or AVG comes from and which columns the join uses. Each column of the answer is judged on its own: adding a shipment should not move `SUM(o.amount)`, even when `COUNT(s.id)` beside it should. It then adds one row to a joined table and looks at the totals that do not come from it. If one moves, a row on the other side was counted again. A table joined on its own `id` column is treated as the one side and is not given a second row. COUNT(*) names no column, so it is read as a count of the first table in its FROM, unless its alias names another table (`COUNT(*) AS shipments`).
+
+### How often is it wrong?
+
+The tests hold 16 ways people write this query. 10 count an order twice and 6 are right. The check catches 8 of the 10 and flags none of the 6. It misses a window total (`SUM(...) OVER ()`) and a total inside `CASE`. I wrote the 16 queries myself.
 
 Where it is in the code:
 

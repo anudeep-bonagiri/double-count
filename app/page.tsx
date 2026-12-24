@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import Dock from "./Dock";
 import { beltBoxes } from "../lib/belt";
 import { browserEngine } from "../lib/browser-engine";
-import { answer, loadTables, runChecks, same, show, verifyFix, type Answer, type CheckResult, type FixResult, type Run, type Table } from "../lib/checks";
+import { answer, loadTables, runChecks, same, show, verifyFix, type Answer, type CheckResult, type FixResult, type Run, type Table, clean, explain, pick as numberIn } from "../lib/checks";
 import { buildRows, footsTo, listLines, type Line } from "../lib/lines";
 import { samples } from "../lib/samples";
 import { sound } from "../lib/sound";
@@ -201,7 +201,7 @@ export default function Home() {
         const first = await timed(run, query, hit.breakingTables!);
         let saved: Fix | null = null;
         if (hit.check === sample.id) {
-          const result = await verifyFix(run, query, sample.fix, sample.tables, hit.breakingTables!);
+          const result = await verifyFix(run, query, sample.fix, sample.tables, hit.breakingTables!, hit);
           if (result.holds) {
             const l = await listLines(run, sample.fixLines, hit.breakingTables!);
             saved = { sql: sample.fix, source: SAVED, result, lines: footsTo(l, result.onBreaking!) ? l : null };
@@ -257,7 +257,7 @@ export default function Home() {
       setAfterLines(out.listed);
       setActive((out.res.find((r) => r.status === "broken") ?? out.res[0]).check);
     } catch (err) {
-      if (mine === turn.current) setError(`DuckDB could not run this query: ${firstLine(err)}`);
+      if (mine === turn.current) setError(explain((err as Error).message, sample.tables));
     }
     setBusy("");
   }
@@ -270,7 +270,7 @@ export default function Home() {
     }
     const out = await serial(async () => {
       const run = await browserEngine();
-      const result = await verifyFix(run, query, sql, sample.tables, r.breakingTables!);
+      const result = await verifyFix(run, query, sql, sample.tables, r.breakingTables!, r);
       let lines: Line[] | null = null;
       if (result.holds && saved) {
         const l = await listLines(run, sample.fixLines, r.breakingTables!);
@@ -320,6 +320,7 @@ export default function Home() {
   const fix = broken ? fixes[broken.check] : undefined;
   const early = broken && !fix ? ahead[broken.check] : undefined;
   const stage = !start ? "waiting" : !results ? "ready" : !broken ? "clean" : fix ? "fixed" : "broken";
+  const cell = broken?.cell; // which number moved, when the answer holds more than one
   const money = !edited && sample.money;
   const canSave = !!broken && !edited && broken.check === sample.id;
 
@@ -339,13 +340,13 @@ export default function Home() {
     const half = next?.find((b) => b.added && b.again);
     return half ? boxes?.find((b) => b.key === half.key)?.id ?? null : null;
   })();
-  const measure = /\b(?:SUM|COUNT|AVG|MIN|MAX)\s*\([^()]*\)/i.exec(query)?.[0] ?? "your query";
-  const plateNote = busy || (note.includes("could not be asked") ? "Claude could not be asked" : "") || (stage === "waiting" && edited ? "Press Run my query" : "");
+  const measure = cell ? `${cell.name}${cell.key ? `, ${cell.key}` : ""}` : /\b(?:SUM|COUNT|AVG|MIN|MAX)\s*\([^()]*\)/i.exec(query)?.[0] ?? "your query";
+  const plateNote = busy || (note.includes("could not be asked") ? "Claude could not be asked" : "") || (stage === "waiting" && edited && !error ? "Press Run my query" : "");
   const next = samples[samples.findIndex((x) => x.id === sampleId) + 1];
   // The query, posted on the wall on a laptop and on the floor under the belt on a phone.
   const slips = (
     <div className="slips">
-      <Slip kind="asked" cap={edited ? "Your query, run in this tab" : "The query"} sql={query} mark={(l) => CAUSE.test(l)} />
+      <Slip kind="asked" cap={edited ? "Your query, run in this tab" : "The query"} sql={clean(query)} mark={(l) => CAUSE.test(l)} />
       {fix && <Slip kind="fix" cap={`Fixed: ${fix.source}, rerun here`} sql={fix.sql} mark={(l) => !query.split("\n").some((q) => q.trim() === l.trim())} />}
     </div>
   );
@@ -358,9 +359,9 @@ export default function Home() {
           stage={stage}
           boxes={boxes}
           money={money}
-          before={start ? show(start.foot) : ""}
-          written={broken ? show(broken.after!) : start ? show(start.foot) : ""}
-          fixed={fix ? show(fix.result.onBreaking!) : early ? show(early.result.onBreaking!) : ""}
+          before={start ? numberIn(start.foot, cell) : ""}
+          written={broken ? numberIn(broken.after!, cell) : start ? show(start.foot) : ""}
+          fixed={fix ? numberIn(fix.result.onBreaking!, cell) : early ? numberIn(early.result.onBreaking!, cell) : ""}
           measure={measure}
           note={plateNote}
           onReplay={stage === "broken" && !edited && armed ? replay : null}
@@ -378,7 +379,7 @@ export default function Home() {
               <h1>{(edited ? ["Does your", "query", "count", "wrong?"] : WALL[sampleId]).flatMap((w, i) => [<span key={i}>{w}</span>, " "])}</h1>
               <p className="hook">
                 <b>Finds AI-written SQL that counts wrong.</b>{" "}
-                {edited && (stage === "waiting" ? "Press Run my query below." : "Boxes are drawn for the three samples only.")}
+                {edited && stage === "waiting" && !error && "Press Run my query below."}
               </p>
               {slips}
             </>
@@ -521,7 +522,7 @@ export default function Home() {
                   </tr>
                 </tfoot>
               </table>
-              {results && !listed && <p className="small">Lines are listed only for the three saved samples and their saved fixes. Here the table shows the totals.</p>}
+              {results && !listed && <p className="small">The rows behind each total are listed only for the three samples.</p>}
               <p className="label">{broken ? "Breaking table (one row added)" : "Starting table (sample rows saved with the page, made up)"}</p>
               <div className="grids">
                 {(broken ? broken.breakingTables! : sample.tables).map((t) => <Grid key={t.name} table={t} added={broken?.added} />)}
@@ -545,9 +546,14 @@ export default function Home() {
             <details className="notes">
               <summary>Privacy and limits</summary>
               <p>
-                Your query runs in DuckDB inside this browser tab. No table rows leave the page. The engine downloads one
-                file, its JSON extension, from extensions.duckdb.org the first time it reads a query. If you ask Claude for a rewrite,
-                the query text and the column names and types are sent to Claude. Every fix is rerun here before it is shown.
+                Your query runs in DuckDB inside this browser tab. No table rows leave the page, and
+                the engine and its parts come from this site. If you ask Claude for a rewrite,
+                the query text and the column names and types are sent to Claude. Every fix is rerun here before it is shown,
+                once on the table that broke and once with every amount the same.
+              </p>
+              <p>
+                On 16 everyday queries in the tests, 10 of them wrong, the join check caught 8 and flagged none of the 6 right
+                ones. It misses window totals and totals inside CASE.
               </p>
               <p>
                 Your own query runs against the sample tables above, not your own table layout. Only order 7 can be cut. When the page opens the cut
