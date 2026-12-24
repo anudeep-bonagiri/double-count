@@ -345,7 +345,7 @@ export default function Home() {
   // The query, posted on the wall on a laptop and on the floor under the belt on a phone.
   const slips = (
     <div className="slips">
-      <Slip kind="asked" cap={edited ? "Your query, run in this tab" : "The query on this belt"} sql={query} mark={(l) => CAUSE.test(l)} />
+      <Slip kind="asked" cap={edited ? "Your query, run in this tab" : "The query"} sql={query} mark={(l) => CAUSE.test(l)} />
       {fix && <Slip kind="fix" cap={`Fixed: ${fix.source}, rerun here`} sql={fix.sql} mark={(l) => !query.split("\n").some((q) => q.trim() === l.trim())} />}
       <p className="slip-links">
         <button onClick={toPaste}>Paste your own SQL</button>
@@ -382,8 +382,6 @@ export default function Home() {
               <h1>{WALL[sampleId].flatMap((w, i) => [<span key={i}>{w}</span>, " "])}</h1>
               <p className="hook">
                 <b>Finds where AI-written SQL counts a row twice.</b>{" "}
-                Each box is a row {edited ? "your" : "this"} query {sampleId === "fan-out" ? "joined" : "kept"}.{" "}
-                <span className="roomy">The counter is its {measure.split("(")[0].toUpperCase()}, run by DuckDB in this tab.{" "}</span>
                 {edited
                   ? (stage === "waiting" ? "Press Run my query at the desk below." : "Boxes are drawn for the three samples only.")
                   : sampleId === "fan-out"
@@ -434,7 +432,7 @@ export default function Home() {
           </div>
           {slips}
           <nav className="doors" aria-label="Sample queries">
-            <p className="doors-h">Three ways a clean query miscounts. Pick one:</p>
+            <p className="doors-h">Try another:</p>
             {samples.map((s, i) => (
               <button key={s.id} className="door" aria-pressed={s.id === sampleId} title={s.label} onClick={() => pick(s.id)}>
                 <b>{i + 1}</b><span>{s.link}</span>
@@ -547,7 +545,7 @@ export default function Home() {
             )}
 
             <details className="notes">
-              <summary>What leaves this browser, and what is not built yet</summary>
+              <summary>Privacy and limits</summary>
               <p>
                 Your query runs in DuckDB inside this browser tab. No table rows leave the page. The engine downloads one
                 file, its JSON extension, from extensions.duckdb.org the first time it reads a query. If you ask Claude for a rewrite,
