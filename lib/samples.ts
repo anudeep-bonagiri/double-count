@@ -71,12 +71,12 @@ export const samples: Sample[] = [
   {
     id: "between-end",
     label: "November revenue",
-    link: "midnight on the end date",
+    link: "midnight on end date",
     action: "Add one order at midnight",
     what: "what SUM added",
     money: true,
-    lines: "SELECT 'order ' || id AS key, strftime(created_at, '%b %d %H:%M') AS detail, amount AS amount\nFROM orders\nWHERE created_at BETWEEN '2026-11-01' AND '2026-12-01'\nORDER BY created_at",
-    fixLines: "SELECT 'order ' || id AS key, strftime(created_at, '%b %d %H:%M') AS detail, amount AS amount\nFROM orders\nWHERE created_at >= '2026-11-01' AND created_at < '2026-12-01'\nORDER BY created_at",
+    lines: "SELECT 'order ' || id AS key, strftime(created_at, '%m-%d %H:%M') AS detail, amount AS amount\nFROM orders\nWHERE created_at BETWEEN '2026-11-01' AND '2026-12-01'\nORDER BY created_at",
+    fixLines: "SELECT 'order ' || id AS key, strftime(created_at, '%m-%d %H:%M') AS detail, amount AS amount\nFROM orders\nWHERE created_at >= '2026-11-01' AND created_at < '2026-12-01'\nORDER BY created_at",
     query: "SELECT SUM(amount) AS november_revenue\nFROM orders\nWHERE created_at BETWEEN '2026-11-01' AND '2026-12-01'",
     fix: "SELECT SUM(amount) AS november_revenue\nFROM orders\nWHERE created_at >= '2026-11-01' AND created_at < '2026-12-01'",
     tables: [
