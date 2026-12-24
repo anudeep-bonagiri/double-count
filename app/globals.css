@@ -115,7 +115,8 @@ h1 span:nth-child(odd)::after { content: "\A"; white-space: pre; }
 @keyframes fly { from { transform: translate(var(--x0), var(--y0)) scale(0.4, 1); } to { transform: translate(var(--x1), var(--y1)); } }
 
 /* the eye */
-.lens { transform-box: fill-box; transform-origin: 50% 50%; transition: transform 0.14s ease-out; }
+/* Its own box holds a hidden eyelid far above, so it grows from the eye's centre and not from the middle of that box. */
+.lens { transform-box: view-box; transform-origin: 0 0; transition: transform 0.14s ease-out; }
 .lid { transform: translateY(-100%); transition: transform 0.09s linear; }
 .eye.shut .lid, .eye.blink .lid { transform: translateY(0); }
 .eye.narrow .lid, .eye.squint .lid { transform: translateY(-58%); }
