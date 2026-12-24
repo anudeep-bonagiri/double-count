@@ -33,7 +33,6 @@ button:disabled { cursor: default; }
 .brand { margin: 0 0 6px; display: inline-block; background: var(--black); padding: 2px 7px 1px; font: 400 14px/18px var(--stencil); letter-spacing: 0.06em; text-transform: uppercase; }
 h1 { margin: 0; font: 400 36px/1 var(--stencil); letter-spacing: 0.01em; text-transform: uppercase; }
 h1 span { white-space: nowrap; }
-.told h1, .told .hook, .told .brand { visibility: hidden; }
 .hook b { font-weight: 700; }
 /* Phone: three lines, broken after the first and third part. Laptop: two lines, broken after the second. */
 h1 span:nth-child(odd)::after { content: "\A"; white-space: pre; }
@@ -53,9 +52,6 @@ h1 span:nth-child(odd)::after { content: "\A"; white-space: pre; }
   .dock .floor { position: relative; top: auto; bottom: auto; margin-top: var(--floor, 502px); }
   .wall .slips { display: none; }
   .floor .slips { margin: 0; max-width: none; }
-  .told .hook { visibility: visible; }
-  .sign { padding-top: 58px; }
-  .chain { height: 60px; }
 }
 @media (min-width: 720px) {
   .floor .slips { display: none; }
@@ -130,31 +126,33 @@ h1 span:nth-child(odd)::after { content: "\A"; white-space: pre; }
 .band { position: absolute; left: 0; right: 0; top: calc(var(--belt) - var(--boxh) - 16px); height: calc(var(--boxh) + 16px + var(--belth)); touch-action: none; cursor: crosshair; }
 
 /* the hanging sign */
-.sign { position: absolute; left: 12px; right: 12px; top: 0; padding-top: 74px; pointer-events: none; transform-origin: 50% 0; transform: translateY(-110%); visibility: hidden; z-index: 3; }
+/* It hangs under the headline, on the free wall left of the counter, so the headline stays up. */
+.sign { position: absolute; left: 12px; top: 200px; width: calc(100% - var(--cw, 136px) - 42px); padding-top: 14px; pointer-events: none; transform-origin: 50% 0; visibility: hidden; z-index: 3; }
 .sign.up { visibility: visible; transform: none; animation: drop 1.2s cubic-bezier(0.3, 0.7, 0.4, 1) both; }
 @keyframes drop {
-  0% { transform: translateY(-110%) rotate(-7deg); }
-  30% { transform: translateY(0) rotate(5deg); }
+  0% { transform: translateY(-14px) rotate(-6deg); opacity: 0; }
+  30% { transform: translateY(0) rotate(4deg); opacity: 1; }
   52% { transform: rotate(-3deg); }
   72% { transform: rotate(1.6deg); }
   88% { transform: rotate(-0.6deg); }
   100% { transform: rotate(0); }
 }
-.chain { position: absolute; top: 0; width: 4px; height: 76px; background: repeating-linear-gradient(var(--black) 0 7px, transparent 7px 10px); }
-.chain:nth-child(1) { left: 28px; }
-.chain:nth-child(2) { right: 118px; }
+.chain { position: absolute; top: 0; width: 4px; height: 16px; background: repeating-linear-gradient(var(--black) 0 7px, transparent 7px 10px); }
+.chain:nth-child(1) { left: 24px; }
+.chain:nth-child(2) { right: 24px; }
 .says { background: var(--black); padding: 10px 14px 12px; pointer-events: auto; min-height: 20px; }
 .sign.back .says { animation: flip 0.5s cubic-bezier(0.3, 1.3, 0.6, 1) both; }
 @keyframes flip { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 .says:empty { display: none; }
-.line { margin: 0; font: 400 20px/1.18 var(--stencil); text-transform: uppercase; text-wrap: balance; }
-.line.long, #error { font-size: 16px; }
+.line { margin: 0; font: 400 19px/1.16 var(--stencil); text-transform: uppercase; text-wrap: balance; }
+.line.long, #error { font-size: 14px; }
 .says .note { margin: 6px 0 0; font-size: 12px; line-height: 1.35; }
 
 /* the floor */
 .floor { position: absolute; left: 0; right: 0; top: var(--floor, 75%); bottom: 0; padding: 8px 12px 8px; display: flex; flex-direction: column; justify-content: flex-start; gap: 8px; }
 .levers { display: flex; gap: 10px; align-items: center; }
 .main-btn { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 60px; padding: 0 22px; background: var(--ink); color: var(--black); font-size: 20px; line-height: 1.15; font-weight: 700; text-align: left; }
+.main-btn:disabled { opacity: 0.55; }
 .main-btn:active { transform: scale(0.98); }
 .quiet-btn { min-height: 48px; padding: 0 6px; font-size: 15px; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
 .knife { padding: 0 22px 0 0; }
@@ -176,7 +174,8 @@ h1 span:nth-child(odd)::after { content: "\A"; white-space: pre; }
   .wall { left: 48px; top: 30px; right: auto; width: calc(var(--post) - var(--cw) / 2 - 96px); display: grid; grid-template-columns: minmax(0, 420px) minmax(0, auto); column-gap: 28px; justify-content: start; align-items: start; }
   .brand, h1 { grid-column: 1 / -1; justify-self: start; }
   .brand { font-size: 18px; line-height: 24px; padding: 3px 10px 2px; margin-bottom: 8px; }
-  h1 { font-size: min(84px, calc((var(--post, 80vw) - var(--cw, 236px) / 2 - 96px) / 11.4)); line-height: 0.98; }
+  .dock { --h1: min(84px, calc((var(--post, 80vw) - var(--cw, 236px) / 2 - 96px) / 11.4)); }
+  h1 { font-size: var(--h1); line-height: 0.98; }
   h1 span:nth-child(odd)::after { content: ""; }
   h1 span:nth-child(2)::after { content: "\A"; white-space: pre; }
   .hook { max-width: none; margin-top: 16px; font-size: 16px; }
@@ -190,13 +189,14 @@ h1 span:nth-child(odd)::after { content: "\A"; white-space: pre; }
   .flat { font-size: 18px; margin-bottom: 6px; }
   .plate { font-size: 13px; margin-top: 4px; }
   .knob { top: calc(20px + var(--wh) / 2); right: -12px; width: 12px; height: 24px; }
-  .sign { left: 48px; right: auto; width: min(760px, calc(var(--post) - var(--cw) / 2 - 96px)); padding-top: 64px; }
-  .chain { height: 66px; }
+  .told .hook { visibility: hidden; }
+  .sign { left: 48px; top: calc(74px + 1.96 * var(--h1)); width: min(420px, calc(var(--post) - var(--cw) / 2 - 96px)); padding-top: 18px; }
+  .chain { height: 20px; }
   .chain:nth-child(1) { left: 40px; }
   .chain:nth-child(2) { right: 40px; }
-  .says { padding: 18px 28px 20px; }
-  .line { font-size: 38px; line-height: 1.06; }
-  .line.long, #error { font-size: 28px; }
+  .says { padding: 14px 22px 16px; }
+  .line { font-size: 27px; line-height: 1.1; }
+  .line.long, #error { font-size: 19px; }
   .says .note { font-size: 14px; }
   .floor { padding: 14px 48px 14px; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 10px 40px; }
   .levers { gap: 20px; }
@@ -206,6 +206,9 @@ h1 span:nth-child(odd)::after { content: "\A"; white-space: pre; }
   .privacy { order: 3; flex: 1 0 100%; font-size: 14px; margin: 0; }
   .floor { gap: 8px 40px; }
 }
+
+/* Tablet: the sign and the query do not both fit beside the counter. */
+@media (min-width: 720px) and (max-width: 1099px) { .told .slips { display: none; } }
 
 /* ---------- reduced motion: the same dock, standing still ---------- */
 @media (prefers-reduced-motion: reduce) {

@@ -406,6 +406,9 @@ export default function Home() {
             {stage === "ready" && hit && !edited && (
               <button type="button" id={cutId ? "cut" : "run"} className="main-btn" onClick={() => cut()}>{cutId ? "Cut order 7" : sample.action}</button>
             )}
+            {stage === "waiting" && !edited && sampleId === "fan-out" && !error && (
+              <button type="button" className="main-btn" disabled>Cut order 7</button>
+            )}
             {stage === "broken" && (canSave || live) && (
               <button
                 type="button"
