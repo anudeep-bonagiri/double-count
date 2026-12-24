@@ -4,10 +4,12 @@ For analysts who let AI write SQL: the three-row table that proves your query co
 
 ## What runs today
 
-One page, laid out as a sheet from a green columnar pad. It opens on the first sample and plays the proof by itself, in your browser. Column 1 lists the rows the query added, one per line, and their total. Column 2 is the rerun with one row added: the line that moved the total is ringed in red, and one sentence says what happened. Column 3 is the rewritten query on the same table.
-Tap "Replay" to do it by hand: "Add one shipment to order 7", then "Run the fix".
-There are three samples under "Try another bug". Or paste your own query in the box and press "Check it". It runs against the sample tables. Each check adds one row that should not move the answer and reruns the query.
-The lines are listed only for the three samples and their saved fixes, and only when they add up to the real answer. For an edited query or a rewrite from Claude the sheet shows the totals alone.
+One page, drawn as a loading dock. A belt carries one box per row the query joined. An eye counts each box as it passes, and a counter with number wheels shows the total. The page opens on the first sample: order 7 ($100) and order 8 ($200) ride the belt and the counter rolls to 300. Nothing rolls until DuckDB has answered in your browser.
+Swipe down across the order 7 box, or tap it. That adds one shipment row and reruns the query. The box becomes two, the eye counts order 7 twice, the counter stops at 400, and a sign says what happened in one sentence.
+Pull the switch marked "count orders, not boxes". The saved rewrite runs on the same table and a second counter window shows 300 beside the 400. "Start over" puts the box back.
+Doors 1, 2 and 3 on the floor are the three samples. On doors 2 and 3 a button adds the one row. Below the dock is the dispatch desk: paste your own query and press "Check it". It runs against the sample tables. "Show the rows" opens the plain table of rows and the three totals.
+Boxes are drawn only for the three samples and their saved fixes, and only when they add up to the real answer. For an edited query or a rewrite from Claude the belt is empty and the counter shows the totals alone. Only order 7 can be cut, and only once.
+The "sound" switch turns on belt and counter sounds. The "belt" switch stops the belt. With reduced motion set, the dock stands still and works by tap.
 
 | Check | The one row it adds | Sample result |
 | --- | --- | --- |
@@ -45,7 +47,8 @@ npm install
 npm test               # 15 tests of the three checks and the listed lines, on DuckDB WASM under Node
 npm run dev            # the page, at http://localhost:3000
 npm run spike          # DuckDB WASM in headless Chrome, the request list, and one Claude call
-node scripts/e2e.mjs   # walks the page in headless Chrome: 300.00, 400.00 in red, fix, 300.00 in ink
+node scripts/e2e.mjs   # walks the page in headless Chrome: 300, one row added, 400, fix, 300 beside it
+node scripts/drive.mjs  # with the page running on port 5533: swipes the cut and saves pictures in shots/
 ```
 
 "Ask Claude for a fix" and the Claude part of the spike need `ANTHROPIC_API_KEY` in `.env.local`. Without it the page says Claude is not connected and the saved fixes still work.
