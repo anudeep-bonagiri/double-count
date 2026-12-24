@@ -5,9 +5,9 @@ For analysts who let AI write SQL: the three-row table that proves your query co
 ## What runs today
 
 One page, drawn as a loading dock. A belt carries one box per row the query joined. An eye counts each box as it passes, and a counter with number wheels shows the total. The page opens on the first sample: order 7 ($100) and order 8 ($200) ride the belt and the counter rolls to 300. Nothing rolls until DuckDB has answered in your browser.
-Swipe down across the order 7 box, or tap it. That adds one shipment row and reruns the query. The box becomes two, the eye counts order 7 twice, the counter stops at 400, and a sign says what happened in one sentence.
+Tap the order 7 box, or swipe down across it. If nobody touches the page for about two and a half seconds, the knife makes the same cut by itself, once. "Start over" hands the cut back. The cut adds one shipment row and reruns the query. The box becomes two, the eye counts order 7 twice, the counter stops at 400, and a sign says what happened in one sentence.
 Pull the switch marked "count orders, not boxes". The saved rewrite runs on the same table and a second counter window shows 300 beside the 400. "Start over" puts the box back.
-Doors 1, 2 and 3 on the floor are the three samples. On doors 2 and 3 a button adds the one row. Below the dock is the dispatch desk: paste your own query and press "Check it". It runs against the sample tables. "Show the rows" opens the plain table of rows and the three totals.
+Doors 1, 2 and 3 on the floor are the three samples. On doors 2 and 3 a button adds the one row. Below the dock is the dispatch desk: paste your own query and press "Run my query". It runs against the sample tables. "Show the rows" opens the plain table of rows and the three totals.
 Boxes are drawn only for the three samples and their saved fixes, and only when they add up to the real answer. For an edited query or a rewrite from Claude the belt is empty and the counter shows the totals alone. Only order 7 can be cut, and only once.
 The "sound" switch turns on belt and counter sounds. The "belt" switch stops the belt. With reduced motion set, the dock stands still and works by tap.
 

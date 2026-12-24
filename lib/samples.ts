@@ -28,7 +28,7 @@ export const samples: Sample[] = [
     link: "duplicate rows",
     action: "Split order 7 into two shipments",
     fixLabel: "count orders, not boxes",
-    refuse: "only order 7 can be cut in this build",
+    refuse: "this check cuts order 7",
     what: "what SUM added",
     money: true,
     lines: "SELECT 'order ' || o.id AS key, 'shipment ' || s.id AS detail, o.amount AS amount\nFROM orders o\nJOIN shipments s ON s.order_id = o.id\nORDER BY s.id",

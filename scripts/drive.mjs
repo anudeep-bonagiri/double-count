@@ -10,6 +10,7 @@ for (const [name, viewport, touch] of [["phone", { width: 390, height: 844 }, tr
   page.on("pageerror", (e) => console.log(`${name} page error: ${e.message}`));
   await page.goto(url);
   await page.waitForSelector('main[data-stage="ready"]', { timeout: 60000 });
+  await page.mouse.click(4, 4); // a hand on the page: the knife no longer cuts by itself
   const read = () => page.$$eval(".win", (w) => w.map((x) => x.dataset.value).join(" / "));
   await page.waitForTimeout(2600);
   console.log(`${name} before: ${await read()} | plate: ${await page.textContent(".plate")}`);

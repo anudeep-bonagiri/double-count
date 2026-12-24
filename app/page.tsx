@@ -278,6 +278,18 @@ export default function Home() {
     setBusy("");
   }
 
+  // From the wall to the desk: the paste box, and the plain table of rows.
+  function toPaste() {
+    const q = document.getElementById("q") as HTMLTextAreaElement | null;
+    q?.scrollIntoView({ block: "center", behavior: "smooth" });
+    q?.focus({ preventScroll: true });
+    q?.select();
+  }
+  function toRows() {
+    const d = document.querySelector<HTMLDetailsElement>("details.show-rows");
+    if (d) { d.open = true; d.scrollIntoView({ block: "start", behavior: "smooth" }); }
+  }
+
   const r = results?.find((x) => x.check === active) ?? null;
   const broken = r?.status === "broken" ? r : null;
   const fix = broken ? fixes[broken.check] : undefined;
@@ -302,7 +314,7 @@ export default function Home() {
     return half ? boxes?.find((b) => b.key === half.key)?.id ?? null : null;
   })();
   const measure = /\b(?:SUM|COUNT|AVG|MIN|MAX)\s*\([^()]*\)/i.exec(query)?.[0] ?? "your query";
-  const plateNote = busy || (note.includes("not connected") ? "Claude is not connected" : "") || (stage === "waiting" && edited ? "edited: press Check it at the desk" : "");
+  const plateNote = busy || (note.includes("not connected") ? "Claude is not connected" : "") || (stage === "waiting" && edited ? "edited: press Run my query" : "");
   const pulled = stage === "fixed";
 
   return (
@@ -326,16 +338,23 @@ export default function Home() {
           sayNow={!!error || stage === "clean" || (!!note && stage === "broken")}
           wall={
             <>
+              <p className="brand">Double Count</p>
               <h1>{WALL[sampleId].flatMap((w, i) => [<span key={i}>{w}</span>, " "])}</h1>
               <p className="hook">
-                Every box on this belt is a row your query {sampleId === "fan-out" ? "joined" : "kept"}. The counter is its {measure.split("(")[0].toUpperCase()}, run by DuckDB in this tab.{" "}
+                <b>Finds where AI-written SQL counts a row twice.</b>{" "}
+                Each box is a row {edited ? "your" : "this"} query {sampleId === "fan-out" ? "joined" : "kept"}.{" "}
+                <span className="roomy">The counter is its {measure.split("(")[0].toUpperCase()}, run by DuckDB in this tab.{" "}</span>
                 {sampleId === "fan-out"
-                  ? <><span className="on-phone">Swipe across order 7, or tap it.</span><span className="on-laptop">Click order 7, or drag across it.</span></>
+                  ? <><span className="on-phone">Tap order 7 to cut it.</span><span className="on-laptop">Click order 7 to cut it.</span></>
                   : "Add the one row below."}
               </p>
               <div className="slips">
                 <Slip kind="asked" cap={edited ? "Your query, run in this tab" : "The query on this belt"} sql={query} mark={(l) => CAUSE.test(l)} />
                 {fix && <Slip kind="fix" cap={`Fixed: ${fix.source}, rerun here`} sql={fix.sql} mark={(l) => !query.split("\n").some((q) => q.trim() === l.trim())} />}
+                <p className="slip-links">
+                  <button onClick={toPaste}>Paste your own SQL</button>
+                  {broken && <button onClick={toRows}>See the rows</button>}
+                </p>
               </div>
             </>
           }
@@ -349,7 +368,7 @@ export default function Home() {
               </>
             ) : null
           }
-          fixHint={stage === "broken" ? "pull the switch" : "not run yet"}
+          fixHint={stage === "broken" ? "pull the switch" : cutId ? "cut a box to compare" : "add the row to compare"}
           signBack={fix ? <p className="line green">{fix.result.reason}</p> : null}
         >
           <div className="levers">
@@ -361,7 +380,7 @@ export default function Home() {
             >
               <Knife closed={pulled} />
               <span>
-                <small>{pulled ? "The fix is on" : stage === "broken" ? "The fix: pull this switch" : `The fix, after you ${cutId ? "cut a box" : "add the row"}`}</small>
+                <small>{pulled ? "The fix is on" : stage === "broken" ? "Run the fix: pull this switch" : `The fix, after you ${cutId ? "cut a box" : "add the row"}`}</small>
                 {edited ? "ask Claude for a rewrite" : sample.fixLabel}
               </span>
             </button>
@@ -380,7 +399,7 @@ export default function Home() {
               </button>
             ))}
           </nav>
-          <p className="privacy">Rows stay in this browser. Query text and column names go to Claude only if you ask it for a rewrite.</p>
+          <p className="privacy">Rows stay in this browser. Claude sees the query text and column names only if you press &ldquo;Ask Claude for a rewrite&rdquo; at the desk below.</p>
         </Dock>
       </div>
 
@@ -388,7 +407,7 @@ export default function Home() {
         <div className="desk-in">
           <div className="paste">
             <h2>The dispatch desk</h2>
-            <label htmlFor="q">Paste your query here (DuckDB SQL)</label>
+            <label htmlFor="q">Paste the SQL an AI wrote for you (DuckDB SQL)</label>
             <textarea
               id="q" value={query} spellCheck={false} autoCapitalize="off" autoCorrect="off"
               placeholder="SELECT ..."
@@ -399,16 +418,17 @@ export default function Home() {
               id="check" className="second" disabled={!!busy || !query.trim()}
               onClick={() => { check(); scene.current?.scrollIntoView({ block: "start", behavior: "smooth" }); }}
             >
-              Check it
+              Run my query
             </button>
             <p className="small">
-              It runs on the sample tables shown here, in this tab. Asking Claude for a fix is the only step that sends
-              anything, and only the query text and column names.
+              It runs on the sample tables shown here, in this tab. One row is added and the query runs again.
+              Asking Claude for a rewrite is the only step that sends anything, and only the query text and column
+              names. That button appears here once a check has moved the answer.
             </p>
             {stage === "broken" && (
               <p className="more">
                 <button className="link fix-claude" onClick={() => askClaude(broken!)} disabled={!!busy}>
-                  {canSave ? "Or ask Claude for a fix" : "Ask Claude for a fix"}
+                  {canSave ? "Or ask Claude for a rewrite" : "Ask Claude for a rewrite"}
                 </button>
               </p>
             )}

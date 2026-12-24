@@ -11,10 +11,8 @@
   --stencil: "Saira Stencil One", "Arial Black", sans-serif;
   --mono: "Sometype Mono Variable", ui-monospace, Menlo, monospace;
 }
-/* Dark setting: the same dock after hours. The wall goes navy, nothing else changes. */
-@media (prefers-color-scheme: dark) {
-  :root { --blue: #17348F; --joint: #122A78; --floor-blue: #0F2266; }
-}
+/* One painted wall, the same in the light and the dark setting. */
+:root { color-scheme: only light; }
 * { box-sizing: border-box; }
 html { background: var(--black); }
 body { margin: 0; background: var(--blue); color: var(--ink); font: 400 15px/1.5 var(--mono); -webkit-text-size-adjust: 100%; }
@@ -31,9 +29,11 @@ button:disabled { cursor: default; }
 .art text.stencil { font-family: var(--stencil); }
 
 .wall { position: absolute; left: 16px; top: 14px; right: 16px; pointer-events: none; }
-h1 { margin: 0; font: 400 38px/1 var(--stencil); letter-spacing: 0.01em; text-transform: uppercase; }
+.brand { margin: 0 0 6px; display: inline-block; background: var(--black); padding: 2px 7px 1px; font: 400 14px/18px var(--stencil); letter-spacing: 0.06em; text-transform: uppercase; }
+h1 { margin: 0; font: 400 36px/1 var(--stencil); letter-spacing: 0.01em; text-transform: uppercase; }
 h1 span { white-space: nowrap; }
-.told h1, .told .hook { visibility: hidden; }
+.told h1, .told .hook, .told .brand { visibility: hidden; }
+.hook b { font-weight: 700; }
 /* Phone: three lines, broken after the first and third part. Laptop: two lines, broken after the second. */
 h1 span:nth-child(odd)::after { content: "\A"; white-space: pre; }
 .hook { margin: 10px 0 0; max-width: calc(100% - var(--cw, 124px) - 12px); font-size: 14px; line-height: 1.4; }
@@ -46,6 +46,17 @@ h1 span:nth-child(odd)::after { content: "\A"; white-space: pre; }
 .slip code { display: block; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; padding: 0 3px; margin: 0 -3px; }
 .slip code.cause { background: var(--ink); color: var(--black); font-weight: 700; }
 .slips:has(.fix) .asked { display: none; }
+.slip-links { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.slip-links button { pointer-events: auto; min-height: 40px; padding: 4px 10px; background: var(--ink); color: var(--black); font-size: 12px; font-weight: 700; }
+.slip-links button:active { transform: scale(0.97); }
+/* Tall phone: the counter hangs lower, so the intro runs the full width above it. */
+@media (max-width: 719px) and (min-height: 800px) {
+  .hook { max-width: none; }
+}
+@media (max-width: 719px) and (max-height: 799px) {
+  .roomy { display: none; }
+  .slip-links button { min-height: 30px; padding: 2px 8px; }
+}
 @media (max-width: 719px) and (max-height: 760px) {
   .hook { font-size: 12px; }
   .slip { font-size: 11px; }
@@ -67,7 +78,7 @@ h1 span:nth-child(odd)::after { content: "\A"; white-space: pre; }
 .win .cap i { float: right; font: 400 14px/16px var(--stencil); }
 .wheel { width: var(--ww); height: var(--wh); overflow: hidden; background: var(--ink); color: var(--black); }
 .wheel.hot { background: var(--orange); }
-.wheel.blank { opacity: 0.3; }
+.wheel.blank { background: none; box-shadow: inset 0 0 0 2px rgba(243, 239, 228, 0.35); }
 .wheel.blank .strip { visibility: hidden; }
 .unrun { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 12px; line-height: 1.2; font-weight: 700; }
 .strip { display: block; transition: transform 0.24s cubic-bezier(0.3, 1.5, 0.6, 1); will-change: transform; }
@@ -143,7 +154,8 @@ h1 span:nth-child(odd)::after { content: "\A"; white-space: pre; }
 .levers { display: flex; gap: 10px; align-items: center; }
 .knife { display: flex; align-items: center; gap: 8px; min-height: 56px; text-align: left; font: 400 15px/1.1 var(--stencil); text-transform: uppercase; flex: 1 1 0; }
 .knife small { display: block; margin-bottom: 4px; font: 700 12px/1.2 var(--mono); text-transform: none; }
-.knife { border: 2px dashed rgba(243, 239, 228, 0.5); padding: 0 10px 0 0; }
+.knife { border: 2px solid transparent; padding: 0 10px 0 0; }
+.knife:disabled { opacity: 0.75; }
 .knife:disabled .knife-art { opacity: 0.5; }
 .knife:not(:disabled) { border: 2px solid var(--ink); background: var(--ink); color: var(--black); }
 .knife[aria-pressed="true"] { border-style: solid; }
@@ -163,16 +175,18 @@ h1 span:nth-child(odd)::after { content: "\A"; white-space: pre; }
 
 /* ---------- laptop: the same dock, full bleed ---------- */
 @media (min-width: 720px) {
-  .wall { left: 48px; top: 40px; right: auto; width: calc(var(--post) - var(--cw) / 2 - 96px); }
+  .wall { left: 48px; top: 30px; right: auto; width: calc(var(--post) - var(--cw) / 2 - 96px); display: grid; grid-template-columns: minmax(0, 420px) minmax(0, auto); column-gap: 28px; justify-content: start; align-items: start; }
+  .brand, h1 { grid-column: 1 / -1; justify-self: start; }
+  .brand { font-size: 18px; line-height: 24px; padding: 3px 10px 2px; margin-bottom: 8px; }
   h1 { font-size: min(84px, calc((var(--post, 80vw) - var(--cw, 236px) / 2 - 96px) / 11.4)); line-height: 0.98; }
   h1 span:nth-child(odd)::after { content: ""; }
   h1 span:nth-child(2)::after { content: "\A"; white-space: pre; }
-  .hook { max-width: 600px; margin-top: 18px; font-size: 16px; }
+  .hook { max-width: none; margin-top: 16px; font-size: 16px; }
   .on-laptop { display: inline; }
   .on-phone { display: none; }
-  .slips { position: absolute; left: 62px; top: calc(var(--belt) + var(--belth) + 4px); margin: 0; max-width: none; flex-direction: row; gap: 16px; align-items: flex-start; }
-  .slip { font-size: 14px; padding: 8px 14px 10px; }
-  .slips:has(.fix) .asked { display: block; }
+  .slips { margin-top: 8px; max-width: none; gap: 6px; }
+  .slip { font-size: 13px; padding: 6px 12px 8px; }
+  .slip-links button { font-size: 13px; }
   .rocker { font-size: 13px; }
   .doors-h { font-size: 15px; }
   .knife small { font-size: 13px; }
@@ -188,8 +202,8 @@ h1 span:nth-child(odd)::after { content: "\A"; white-space: pre; }
   .chain { height: 66px; }
   .chain:nth-child(1) { left: 40px; }
   .chain:nth-child(2) { right: 40px; }
-  .says { padding: 22px 28px 26px; }
-  .line { font-size: 46px; line-height: 1.06; }
+  .says { padding: 18px 28px 20px; }
+  .line { font-size: 38px; line-height: 1.06; }
   .line.long, #error { font-size: 28px; }
   .says .note { font-size: 14px; }
   .floor { padding: 14px 48px 14px; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 10px 40px; }
