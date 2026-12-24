@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import { answerOn, checkBetweenEnd, checkFanOut, checkNotInNull, runChecks, show, verifyFix, type Run } from "../lib/checks";
 import { samples } from "../lib/samples";
 import { buildRows, footsTo, listLines } from "../lib/lines";
+import { beltBoxes, beltTotal } from "../lib/belt";
 import { nodeEngine } from "./engine";
 
 let run: Run;
@@ -133,5 +134,46 @@ describe("the listing on the sheet", () => {
       ["order 8", "shipment 2", "200", "200", "200"],
       ["order 7", "shipment 3", null, "100", null],
     ]);
+  });
+});
+
+describe("the belt", () => {
+  test.each(samples.map((s) => [s.id, s] as const))("%s: the cartons the eye counts add up to the real answer in every run", async (_id, s) => {
+    const r = (await runChecks(run, s.query, s.tables)).find((x) => x.check === s.id)!;
+    const fix = await verifyFix(run, s.query, s.fix, s.tables, r.breakingTables!);
+    const c1 = await listLines(run, s.lines, s.tables);
+    const c2 = await listLines(run, s.lines, r.breakingTables!);
+    const c3 = await listLines(run, s.fixLines, r.breakingTables!);
+    expect(String(beltTotal(beltBoxes("ready", c1, null, null)!))).toBe(show(r.before!));
+    expect(String(beltTotal(beltBoxes("broken", c1, c2, null)!))).toBe(show(r.after!));
+    expect(String(beltTotal(beltBoxes("fixed", c1, c2, c3)!))).toBe(show(fix.onBreaking!));
+    expect(beltBoxes("broken", c1, c2, null)!.filter((b) => b.flagged)).toHaveLength(1);
+  });
+
+  test("cutting order 7 gives two half cartons, the second one counted again, and the fix straps them", async () => {
+    const s = sample("fan-out");
+    const r = await checkFanOut(run, s.query, s.tables);
+    const c1 = await listLines(run, s.lines, s.tables);
+    const c2 = await listLines(run, s.lines, r.breakingTables!);
+    const c3 = await listLines(run, s.fixLines, r.breakingTables!);
+    expect(beltBoxes("ready", c1, null, null)!.map((b) => [b.key, b.detail, b.len])).toEqual([
+      ["order 7", "shipment 1", 0.5],
+      ["order 8", "shipment 2", 1],
+    ]);
+    expect(beltBoxes("broken", c1, c2, null)!.map((b) => [b.key, b.detail, b.len, b.counted, b.flagged, b.again])).toEqual([
+      ["order 7", "shipment 1", 0.25, true, false, false],
+      ["order 7", "shipment 3", 0.25, true, true, true],
+      ["order 8", "shipment 2", 1, true, false, false],
+    ]);
+    expect(beltBoxes("fixed", c1, c2, c3)!.map((b) => [b.detail, b.counted, b.tied])).toEqual([
+      ["shipment 1", true, false],
+      ["shipment 3", false, true],
+      ["shipment 2", true, false],
+    ]);
+  });
+
+  test("no cartons are made up when the lines are missing", () => {
+    expect(beltBoxes("ready", null, null, null)).toBeNull();
+    expect(beltBoxes("broken", [], null, null)).toBeNull();
   });
 });
