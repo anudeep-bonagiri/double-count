@@ -411,7 +411,7 @@ export default function Dock(p: DockProps) {
   const topHot = stepping ? (stage === "fixed" ? NONE : orange) : stage === "broken" && after !== null && start !== null ? moved(start, after) : NONE;
   const showSticker = (b: BeltBox) => b.flagged && (!stepping || stuck.includes(b.id));
   const shown = p.sayNow ? 1 : said;
-  const plate = saying || p.note || (stage === "waiting" ? "starting DuckDB in this tab" : "DuckDB, this tab");
+  const plate = saying || p.note || (stage === "waiting" ? "loading" : "");
   // The wheels are a running tally while cartons pass the eye. The plate always prints the query's whole answer.
   const tally = stepping && (stage === "ready" || stage === "fixed") && count !== (stage === "fixed" ? held : after);
   const fs = g?.phone ? 12 : 14;

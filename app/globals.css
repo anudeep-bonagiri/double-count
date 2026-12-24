@@ -38,25 +38,21 @@ h1 span { white-space: nowrap; }
 /* Phone: three lines, broken after the first and third part. Laptop: two lines, broken after the second. */
 h1 span:nth-child(odd)::after { content: "\A"; white-space: pre; }
 .hook { margin: 10px 0 0; max-width: calc(100% - var(--cw, 124px) - 12px); font-size: 14px; line-height: 1.4; }
-.on-laptop { display: none; }
 /* the query, posted on the wall */
 .slips { margin-top: 10px; max-width: calc(100% - var(--cw, 124px) - 22px); display: flex; flex-direction: column; gap: 8px; }
 .slip { margin: 0; background: var(--black); padding: 5px 8px 7px; font-size: 12px; line-height: 1.35; }
 .slip figcaption { font-weight: 700; margin-bottom: 3px; }
 .slip-sql { max-height: 9.5em; overflow: hidden; }
-.slip code { display: block; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; padding: 0 3px; margin: 0 -3px; }
+.slip code { display: block; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; padding: 0 4px; }
 .slip code.cause { background: var(--ink); color: var(--black); font-weight: 700; }
 .slips:has(.fix) .asked { display: none; }
-.slip-links { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
-.slip-links button { pointer-events: auto; min-height: 40px; padding: 4px 10px; background: var(--ink); color: var(--black); font-size: 12px; font-weight: 700; }
-.slip-links button:active { transform: scale(0.97); }
 /* Phone: the belt and the counter sit right under the headline. The query and the rest of the floor flow on below. */
 @media (max-width: 719px) {
+  .levers { flex-direction: column; align-items: stretch; gap: 4px; }
   .dock { height: auto; min-height: max(100svh, 700px); }
   .dock .floor { position: relative; top: auto; bottom: auto; margin-top: var(--floor, 502px); }
   .wall .slips { display: none; }
   .floor .slips { margin: 0; max-width: none; }
-  .floor .slip-links { order: -1; }
   .told .hook { visibility: visible; }
   .sign { padding-top: 58px; }
   .chain { height: 60px; }
@@ -158,19 +154,15 @@ h1 span:nth-child(odd)::after { content: "\A"; white-space: pre; }
 /* the floor */
 .floor { position: absolute; left: 0; right: 0; top: var(--floor, 75%); bottom: 0; padding: 8px 12px 8px; display: flex; flex-direction: column; justify-content: flex-start; gap: 8px; }
 .levers { display: flex; gap: 10px; align-items: center; }
-.knife { display: flex; align-items: center; gap: 8px; min-height: 56px; text-align: left; font: 400 15px/1.1 var(--stencil); text-transform: uppercase; flex: 1 1 0; }
-.knife small { display: block; margin-bottom: 4px; font: 700 12px/1.2 var(--sans); text-transform: none; }
-.knife { border: 2px solid transparent; padding: 0 10px 0 0; }
-.knife:disabled { opacity: 0.75; }
-.knife:disabled .knife-art { opacity: 0.5; }
-.knife:not(:disabled) { border: 2px solid var(--ink); background: var(--ink); color: var(--black); }
-.knife[aria-pressed="true"] { border-style: solid; }
+.main-btn { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 60px; padding: 0 22px; background: var(--ink); color: var(--black); font-size: 20px; line-height: 1.15; font-weight: 700; text-align: left; }
+.main-btn:active { transform: scale(0.98); }
+.quiet-btn { min-height: 48px; padding: 0 6px; font-size: 15px; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+.knife { padding: 0 22px 0 0; }
 .knife-art { flex: none; overflow: visible; margin-left: 18px; }
 .lever { transform-origin: 22px 44px; transform: rotate(-38deg); transition: transform 0.2s cubic-bezier(0.3, 1.4, 0.6, 1); }
 .lever.closed { transform: rotate(0); }
 .knife:not(:disabled):active .lever { transform: rotate(-12deg); }
-.floor-btn { flex: none; max-width: 46%; min-height: 48px; padding: 6px 12px; border: 2px solid var(--ink); font-size: 13px; line-height: 1.2; font-weight: 700; }
-.floor-btn:active, .door:active b { transform: scale(0.97); }
+.door:active b { transform: scale(0.97); }
 .doors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 8px; }
 .doors-h { grid-column: 1 / -1; margin: 0; font-size: 13px; line-height: 1.25; font-weight: 700; }
 .door { flex: 1 1 0; display: flex; align-items: center; gap: 6px; min-height: 48px; text-align: left; font-size: 12px; line-height: 1.15; }
@@ -188,13 +180,9 @@ h1 span:nth-child(odd)::after { content: "\A"; white-space: pre; }
   h1 span:nth-child(odd)::after { content: ""; }
   h1 span:nth-child(2)::after { content: "\A"; white-space: pre; }
   .hook { max-width: none; margin-top: 16px; font-size: 16px; }
-  .on-laptop { display: inline; }
-  .on-phone { display: none; }
   .slips { margin-top: 8px; max-width: none; gap: 6px; }
   .slip { font-size: 13px; padding: 6px 12px 8px; }
-  .slip-links button { font-size: 13px; }
   .doors-h { font-size: 15px; }
-  .knife small { font-size: 13px; }
   .unrun { font-size: 14px; }
   .counter { padding: 8px 14px 0; }
   .win .cap { font-size: 13px; line-height: 20px; height: 20px; }
@@ -211,10 +199,9 @@ h1 span:nth-child(odd)::after { content: "\A"; white-space: pre; }
   .line.long, #error { font-size: 28px; }
   .says .note { font-size: 14px; }
   .floor { padding: 14px 48px 14px; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 10px 40px; }
-  .levers { order: 2; flex: 1 1 320px; gap: 20px; }
-  .knife { flex: 0 1 auto; font-size: 20px; gap: 12px; }
-  .floor-btn { max-width: none; font-size: 15px; padding: 8px 18px; }
-  .doors { order: 1; flex: 0 0 auto; grid-template-columns: repeat(3, auto); gap: 6px 22px; }
+  .levers { gap: 20px; }
+  .main-btn { min-height: 68px; font-size: 24px; padding: 0 32px; }
+  .knife { padding: 0 32px 0 0; }
   .door { flex: none; font-size: 14px; gap: 10px; }
   .privacy { order: 3; flex: 1 0 100%; font-size: 14px; margin: 0; }
   .floor { gap: 8px 40px; }

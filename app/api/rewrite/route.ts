@@ -13,9 +13,15 @@ const HINTS: Record<string, string> = {
   "between-end": "BETWEEN includes the first instant of the end date and nothing after it.",
 };
 
+// The page asks this before it offers a rewrite. It never sends the key.
+export const dynamic = "force-dynamic";
+export function GET() {
+  return NextResponse.json({ live: Boolean(process.env.ANTHROPIC_API_KEY) });
+}
+
 export async function POST(req: Request) {
   const key = process.env.ANTHROPIC_API_KEY;
-  if (!key) return NextResponse.json({ error: "Claude is not connected. ANTHROPIC_API_KEY is not set on the server." }, { status: 503 });
+  if (!key) return NextResponse.json({ error: "Claude could not be asked just now." }, { status: 503 });
 
   const { query, layout, check } = (await req.json()) as { query: string; layout: string; check: string };
   if (typeof query !== "string" || typeof layout !== "string" || !query || !Object.hasOwn(HINTS, check)) return NextResponse.json({ error: "Bad request." }, { status: 400 });

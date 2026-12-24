@@ -29,7 +29,7 @@ function Slip({ cap, sql, mark, kind }: { cap: string; sql: string; mark: (line:
   return (
     <figure className={`slip ${kind}`}>
       <figcaption>{cap}</figcaption>
-      <div className="slip-sql">
+      <div className="slip-sql" data-sample>
         {sql.trim().split("\n").slice(0, 7).map((l, i) => <code key={i} className={mark(l) ? "cause" : ""}>{l}</code>)}
       </div>
     </figure>
@@ -116,6 +116,10 @@ export default function Home() {
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const [live, setLive] = useState(false); // true once the server says Claude can be asked for a rewrite
+  useEffect(() => {
+    fetch("/api/rewrite").then((r) => r.json()).then((d) => setLive(d.live === true)).catch(() => {});
+  }, []);
   const [ms, setMs] = useState<number | null>(null);
   const [lap, setLap] = useState(0);
   const turn = useRef(0);
@@ -298,21 +302,17 @@ export default function Home() {
       if (!res.ok || !data.sql) setNotes((n) => ({ ...n, [r.check]: data.error ?? "Claude did not answer." }));
       else await tryFix(r, data.sql, `Claude's rewrite (${data.model})`, false);
     } catch {
-      setNotes((n) => ({ ...n, [r.check]: "Claude is not connected." }));
+      setNotes((n) => ({ ...n, [r.check]: "Claude could not be asked just now." }));
     }
     setBusy("");
   }
 
-  // From the wall to the desk: the paste box, and the plain table of rows.
+  // From the last fix to the desk: the paste box.
   function toPaste() {
     const q = document.getElementById("q") as HTMLTextAreaElement | null;
     q?.scrollIntoView({ block: "center", behavior: "smooth" });
     q?.focus({ preventScroll: true });
     q?.select();
-  }
-  function toRows() {
-    const d = document.querySelector<HTMLDetailsElement>("details.show-rows");
-    if (d) { d.open = true; d.scrollIntoView({ block: "start", behavior: "smooth" }); }
   }
 
   const r = results?.find((x) => x.check === active) ?? null;
@@ -340,17 +340,13 @@ export default function Home() {
     return half ? boxes?.find((b) => b.key === half.key)?.id ?? null : null;
   })();
   const measure = /\b(?:SUM|COUNT|AVG|MIN|MAX)\s*\([^()]*\)/i.exec(query)?.[0] ?? "your query";
-  const plateNote = busy || (note.includes("not connected") ? "Claude is not connected" : "") || (stage === "waiting" && edited ? "edited: press Run my query" : "");
-  const pulled = stage === "fixed";
+  const plateNote = busy || (note.includes("could not be asked") ? "Claude could not be asked" : "") || (stage === "waiting" && edited ? "Press Run my query" : "");
+  const next = samples[samples.findIndex((x) => x.id === sampleId) + 1];
   // The query, posted on the wall on a laptop and on the floor under the belt on a phone.
   const slips = (
     <div className="slips">
       <Slip kind="asked" cap={edited ? "Your query, run in this tab" : "The query"} sql={query} mark={(l) => CAUSE.test(l)} />
       {fix && <Slip kind="fix" cap={`Fixed: ${fix.source}, rerun here`} sql={fix.sql} mark={(l) => !query.split("\n").some((q) => q.trim() === l.trim())} />}
-      <p className="slip-links">
-        <button onClick={toPaste}>Paste your own SQL</button>
-        {broken && <button onClick={toRows}>See the rows</button>}
-      </p>
     </div>
   );
 
@@ -381,12 +377,8 @@ export default function Home() {
               <p className="brand">Double Count</p>
               <h1>{WALL[sampleId].flatMap((w, i) => [<span key={i}>{w}</span>, " "])}</h1>
               <p className="hook">
-                <b>Finds where AI-written SQL counts a row twice.</b>{" "}
-                {edited
-                  ? (stage === "waiting" ? "Press Run my query at the desk below." : "Boxes are drawn for the three samples only.")
-                  : sampleId === "fan-out"
-                  ? <><span className="on-phone">Tap</span><span className="on-laptop">Click</span> order 7 to {stage === "broken" ? "replay the cut" : "cut it"}.</>
-                  : "Add the one row below."}
+                <b>Finds AI-written SQL that counts wrong.</b>{" "}
+                {edited && (stage === "waiting" ? "Press Run my query below." : "Boxes are drawn for the three samples only.")}
               </p>
               {slips}
             </>
@@ -411,47 +403,43 @@ export default function Home() {
           signBack={fix ? <p className="line green">{fix.result.reason}</p> : null}
         >
           <div className="levers">
-            <button
-              className={`knife ${canSave || !broken ? "fix-saved" : "fix-claude"}`}
-              aria-pressed={pulled}
-              disabled={stage !== "broken" || !!busy}
-              onClick={() => (canSave ? tryFix(broken!, sample.fix, SAVED, true) : askClaude(broken!))}
-            >
-              <Knife closed={pulled} />
-              <span>
-                <small>{pulled ? "The fix is on" : stage === "clean" ? "Nothing to fix on this run" : stage === "broken" ? (early ? "See the fix on the belt: pull this switch" : "Run the fix: pull this switch") : `The fix, after you ${cutId ? "cut a box" : "add the row"}`}</small>
-                {edited ? "ask Claude for a rewrite" : sample.fixLabel}
-              </span>
-            </button>
-            {stage === "ready" && !cutId && hit && !edited && (
-              <button id="run" className="floor-btn" onClick={() => cut()}>{sample.action}</button>
+            {stage === "ready" && hit && !edited && (
+              <button type="button" id={cutId ? "cut" : "run"} className="main-btn" onClick={() => cut()}>{cutId ? "Cut order 7" : sample.action}</button>
+            )}
+            {stage === "broken" && (canSave || live) && (
+              <button
+                type="button"
+                className={`main-btn knife ${canSave ? "fix-saved" : "fix-claude"}`}
+                disabled={!!busy}
+                onClick={() => (canSave ? tryFix(broken!, sample.fix, SAVED, true) : askClaude(broken!))}
+              >
+                <Knife closed={false} />
+                <span>{canSave ? "See the fix" : "Ask Claude for a fix"}</span>
+              </button>
+            )}
+            {stage === "fixed" && !edited && (
+              next
+                ? <button type="button" id="next" className="main-btn" onClick={() => pick(next.id)}>Next: {next.link}</button>
+                : <button type="button" id="next" className="main-btn" onClick={toPaste}>Paste your own SQL</button>
             )}
             {(stage === "broken" || stage === "fixed" || stage === "clean") && (
-              <button id="again" className="floor-btn" onClick={clear}>Start over</button>
+              <button type="button" id="again" className="quiet-btn" onClick={clear}>Start over</button>
             )}
           </div>
           {slips}
-          <nav className="doors" aria-label="Sample queries">
-            <p className="doors-h">Try another:</p>
-            {samples.map((s, i) => (
-              <button key={s.id} className="door" aria-pressed={s.id === sampleId} title={s.label} onClick={() => pick(s.id)}>
-                <b>{i + 1}</b><span>{s.link}</span>
-              </button>
-            ))}
-          </nav>
         </Dock>
       </div>
 
       <section className="desk" aria-label="The dispatch desk">
         <div className="desk-in">
           <div className="paste">
-            <h2>The dispatch desk</h2>
+            <h2>Paste your own SQL</h2>
             <div className="switches">
               <button className="rocker" aria-pressed={beltOn} onClick={() => setBeltOn(!beltOn)}><i /><span>belt <b>{beltOn ? "on" : "off"}</b></span></button>
               <button className="rocker" aria-pressed={soundOn} onClick={() => { sound.set(!soundOn); setSoundOn(!soundOn); }}><i /><span>sound <b>{soundOn ? "on" : "off"}</b></span></button>
               {ms !== null && <p className="took">Last run of the query: {ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms, measured in this tab.</p>}
             </div>
-            <label htmlFor="q">Paste the SQL an AI wrote for you (DuckDB SQL)</label>
+            <label htmlFor="q">SQL an AI wrote for you (DuckDB)</label>
             <p className="tables" id="tables">
               Tables here: {sample.tables.map((t) => `${t.name}(${t.columns.map((c) => c.name).join(", ")})`).join(", ")}
             </p>
@@ -468,11 +456,10 @@ export default function Home() {
               Run my query
             </button>
             <p className="small">
-              It runs on the sample tables shown here, in this tab. One row is added and the query runs again.
-              Asking Claude for a rewrite is the only step that sends anything, and only the query text and column
-              names. That button appears here once a check has moved the answer.
+              It runs in this tab, on the sample tables.
+              {live && " Asking Claude for a rewrite sends only the query text and column names."}
             </p>
-            {stage === "broken" && (
+            {stage === "broken" && live && (
               <p className="more">
                 <button className="link fix-claude" onClick={() => askClaude(broken!)} disabled={!!busy}>
                   {canSave ? "Or ask Claude for a rewrite" : "Ask Claude for a rewrite"}
@@ -488,6 +475,14 @@ export default function Home() {
           </div>
 
           <div className="rows">
+            <nav className="doors" aria-label="Sample queries">
+              <p className="doors-h">Three queries that miscount</p>
+              {samples.map((s, i) => (
+                <button type="button" key={s.id} className="door" aria-pressed={s.id === sampleId} title={s.label} onClick={() => { pick(s.id); scene.current?.scrollIntoView({ block: "start", behavior: "smooth" }); }}>
+                  <b>{i + 1}</b><span>{s.link}</span>
+                </button>
+              ))}
+            </nav>
             <details className="show-rows">
               <summary>Show the rows</summary>
               <table className="sheet">
@@ -552,8 +547,7 @@ export default function Home() {
                 the query text and the column names and types are sent to Claude. Every fix is rerun here before it is shown.
               </p>
               <p>
-                Not built yet: drafting starting rows for your own table layout, and the benchmark scoreboard. You can edit
-                the query, and it runs against the sample tables above. Only order 7 can be cut. When the page opens the cut
+                Your own query runs against the sample tables above, not your own table layout. Only order 7 can be cut. When the page opens the cut
                 plays once by itself: the row is added and the query reruns before the counter moves.
               </p>
               <p>

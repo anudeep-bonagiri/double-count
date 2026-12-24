@@ -11,10 +11,10 @@ Live at https://anudeepb.tech/hackathon/frontier
 One page, drawn as a loading dock. A belt carries one box per row the query joined. An eye counts each box as it passes, and a counter with number wheels shows the total. The page opens on the first sample: order 7 ($100) and order 8 ($200) stand on the belt and the counter reads 300. Nothing rolls until DuckDB has answered in your browser.
 Then the cut plays by itself, once, a moment later. The cut adds one shipment row and reruns the query, and the saved rewrite runs on the same table. Only then does anything move. The box becomes two, the eye counts order 7 a second time, the "as written" window flips from 300 to 400, the "fixed" window under it shows 300, and a sign says what happened in one sentence. The belt stops there.
 Tap or click the cut box to replay it. A click or a key press before the cut hands it to you: tap the order 7 box, or swipe down across it. "Start over" puts the box back.
-Pull the switch marked "count orders, not boxes" to see the rewrite on the belt: the eye counts each order once.
-Doors 1, 2 and 3 on the floor are the three samples. On doors 2 and 3 a button adds the one row. Below the dock is the dispatch desk: paste your own query and press "Run my query". It runs against the sample tables, and their table and column names are printed above the box. "Show the rows" opens the plain table of rows and the three totals.
+Press "See the fix" to run the rewrite on the belt: the eye counts each order once.
+After the fix, "Next" opens the second sample and then the third. On those two a button adds the one row. Below the dock you can pick any of the three, or paste your own query and press "Run my query". It runs against the sample tables, and their table and column names are printed above the box. "Show the rows" opens the plain table of rows and the three totals.
 Boxes are drawn only for the three samples and their saved fixes, and only when they add up to the real answer. For an edited query or a rewrite from Claude the belt is empty and the counter shows the totals alone. Only order 7 can be cut.
-The "belt" and "sound" switches are at the top of the dispatch desk, with the time of the last run. "belt" stops the belt and "sound" turns on belt and counter sounds. With reduced motion set, the page opens on the finished cut with both numbers, the dock stands still, and it works by tap.
+The "belt" and "sound" switches are above the paste box, with the time of the last run. "belt" stops the belt and "sound" turns on belt and counter sounds. With reduced motion set, the page opens on the finished cut with both numbers, the dock stands still, and it works by tap.
 
 | Check | The one row it adds | Sample result |
 | --- | --- | --- |

@@ -54,7 +54,7 @@ try {
   for (const id of ids) {
     if (id !== "fan-out") await page.locator(".door").nth(ids.indexOf(id)).click();
     await page.waitForSelector(`main[data-stage="ready"] .work[data-check="${id}"]`, { timeout: 60000 });
-    await page.waitForSelector("#run", { timeout: 60000 });
+    await page.waitForSelector("#run, #cut", { timeout: 60000 });
     expect(`${id} as written`, await win("written"), want[id][0]);
     expect(`${id} fixed window is blank`, await win("fixed"), "");
     if (id === "fan-out") await page.screenshot({ path: "shots/cold-load.png", fullPage: true });
