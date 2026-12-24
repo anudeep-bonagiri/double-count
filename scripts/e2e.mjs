@@ -1,4 +1,4 @@
-// Opens the real page in headless Chrome and walks the demo: 300, one row, 400 in red, fix, 300 in green.
+// Opens the real page in headless Chrome and walks the demo: 300.00, one row, 400.00 in red, fix, 300.00 in ink.
 // Usage: node scripts/e2e.mjs [--claude]   (--claude also asks Claude for the rewrite; needs the key)
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
@@ -29,12 +29,12 @@ try {
   await page.goto(`http://localhost:${PORT}/`);
   mkdirSync("shots", { recursive: true });
 
-  const labels = { "fan-out": "Shipped revenue", "not-in-null": "Customers with no order", "between-end": "November revenue" };
-  const want = { "fan-out": ["300", "400", "300"], "not-in-null": ["1", "0", "1"], "between-end": ["300", "400", "300"] };
+  const labels = { "fan-out": "second shipment", "not-in-null": "NULL in NOT IN", "between-end": "midnight on end date" };
+  const want = { "fan-out": ["300.00", "400.00", "300.00"], "not-in-null": ["1", "0", "1"], "between-end": ["300.00", "400.00", "300.00"] };
   for (const id of Object.keys(labels)) {
     await page.click(`text=${labels[id]}`);
-    await page.click("#run");
-    const card = page.locator(`[data-check="${id}"]`);
+    await page.click("#run"); // waits until DuckDB has filled column 1 and the button is live
+    const card = page.locator(`[data-check="${id}"][data-status="broken"]`);
     await card.waitFor({ timeout: 60000 });
     expect(`${id} status`, await card.getAttribute("data-status"), "broken");
     expect(`${id} before`, await card.locator(".before").textContent(), want[id][0]);
@@ -42,7 +42,7 @@ try {
     console.log(`     red line: ${await card.locator(".line.red").textContent()}`);
     if (id === "fan-out") await page.screenshot({ path: "shots/red.png", fullPage: true });
     const useClaude = process.argv.includes("--claude");
-    await card.locator(useClaude ? ".fix-claude" : ".fix-saved").click();
+    await card.locator(useClaude ? ".fix-claude" : ".fix-saved").first().click();
     await card.locator(".fixed, .note").first().waitFor({ timeout: 60000 });
     if (await card.locator(".fixed").count()) {
       expect(`${id} fixed`, await card.locator(".fixed").textContent(), want[id][2]);
