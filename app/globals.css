@@ -9,13 +9,14 @@
   --ink: #F3EFE4;
   --orange: #FF5A1F;
   --stencil: "Saira Stencil One", "Arial Black", sans-serif;
+  --sans: "Saira Variable", system-ui, sans-serif;
   --mono: "Sometype Mono Variable", ui-monospace, Menlo, monospace;
 }
 /* One painted wall, the same in the light and the dark setting. */
 :root { color-scheme: only light; }
 * { box-sizing: border-box; }
 html { background: var(--black); }
-body { margin: 0; background: var(--blue); color: var(--ink); font: 400 15px/1.5 var(--mono); -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--blue); color: var(--ink); font: 400 15px/1.5 var(--sans); -webkit-text-size-adjust: 100%; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 button:disabled { cursor: default; }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
@@ -158,7 +159,7 @@ h1 span:nth-child(odd)::after { content: "\A"; white-space: pre; }
 .floor { position: absolute; left: 0; right: 0; top: var(--floor, 75%); bottom: 0; padding: 8px 12px 8px; display: flex; flex-direction: column; justify-content: flex-start; gap: 8px; }
 .levers { display: flex; gap: 10px; align-items: center; }
 .knife { display: flex; align-items: center; gap: 8px; min-height: 56px; text-align: left; font: 400 15px/1.1 var(--stencil); text-transform: uppercase; flex: 1 1 0; }
-.knife small { display: block; margin-bottom: 4px; font: 700 12px/1.2 var(--mono); text-transform: none; }
+.knife small { display: block; margin-bottom: 4px; font: 700 12px/1.2 var(--sans); text-transform: none; }
 .knife { border: 2px solid transparent; padding: 0 10px 0 0; }
 .knife:disabled { opacity: 0.75; }
 .knife:disabled .knife-art { opacity: 0.5; }

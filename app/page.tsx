@@ -16,7 +16,7 @@ const NAMES: Record<string, string> = {
 const HEADS = ["as written", "plus one row", "the fix"];
 // The wall headline for each door. The numbers are the sample's real answers, pinned by the tests.
 const WALL: Record<string, string[]> = {
-  "fan-out": ["Cut order 7", "in two.", "$300", "becomes $400."],
+  "fan-out": ["This join", "turns", "$300", "into $400."],
   "not-in-null": ["One blank", "label.", "1", "becomes 0."],
   "between-end": ["Midnight", "order.", "$300", "becomes $400."],
 };
@@ -441,7 +441,6 @@ export default function Home() {
               </button>
             ))}
           </nav>
-          <p className="privacy">Rows stay in this browser. Claude sees the query text and column names only if you press &ldquo;Ask Claude for a rewrite&rdquo; at the desk below.</p>
         </Dock>
       </div>
 

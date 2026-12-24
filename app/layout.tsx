@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import "@fontsource/saira-stencil-one/latin-400.css";
 import "@fontsource-variable/sometype-mono/wght.css";
+import "@fontsource-variable/saira/wght.css";
 import "./globals.css";
 
 export const metadata = {
