@@ -1,0 +1,4 @@
+web/.next/
+web/public/duckdb/
+web/next-env.d.ts
+web/AGENTS.md
