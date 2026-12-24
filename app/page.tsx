@@ -20,6 +20,20 @@ const WALL: Record<string, string[]> = {
   "between-end": ["Midnight", "order.", "$300", "becomes $400."],
 };
 const SAVED = "Hand-written fix saved with this sample";
+// The line of each query that the check is about, shown reversed on the slip.
+const CAUSE = /\bJOIN\b|\bNOT\s+IN\b|\bBETWEEN\b/i;
+
+/** The SQL, printed on the dock. `mark` picks the lines to show reversed. */
+function Slip({ cap, sql, mark, kind }: { cap: string; sql: string; mark: (line: string) => boolean; kind: string }) {
+  return (
+    <figure className={`slip ${kind}`}>
+      <figcaption>{cap}</figcaption>
+      <div className="slip-sql">
+        {sql.trim().split("\n").slice(0, 7).map((l, i) => <code key={i} className={mark(l) ? "cause" : ""}>{l}</code>)}
+      </div>
+    </figure>
+  );
+}
 
 type Start = { foot: Answer; lines: Line[] | null };
 type Armed = { res: CheckResult[]; listed: Record<string, Line[] | null> };
@@ -315,8 +329,14 @@ export default function Home() {
               <h1>{WALL[sampleId].flatMap((w, i) => [<span key={i}>{w}</span>, " "])}</h1>
               <p className="hook">
                 Every box on this belt is a row your query {sampleId === "fan-out" ? "joined" : "kept"}. The counter is its {measure.split("(")[0].toUpperCase()}, run by DuckDB in this tab.{" "}
-                {sampleId === "fan-out" ? "Swipe across a box." : "Add the one row below."}
+                {sampleId === "fan-out"
+                  ? <><span className="on-phone">Swipe across order 7, or tap it.</span><span className="on-laptop">Click order 7, or drag across it.</span></>
+                  : "Add the one row below."}
               </p>
+              <div className="slips">
+                <Slip kind="asked" cap={edited ? "Your query, run in this tab" : "The query on this belt"} sql={query} mark={(l) => CAUSE.test(l)} />
+                {fix && <Slip kind="fix" cap={`Fixed: ${fix.source}, rerun here`} sql={fix.sql} mark={(l) => !query.split("\n").some((q) => q.trim() === l.trim())} />}
+              </div>
             </>
           }
           sign={
@@ -329,6 +349,7 @@ export default function Home() {
               </>
             ) : null
           }
+          fixHint={stage === "broken" ? "pull the switch" : "not run yet"}
           signBack={fix ? <p className="line green">{fix.result.reason}</p> : null}
         >
           <div className="levers">
@@ -339,7 +360,10 @@ export default function Home() {
               onClick={() => (canSave ? tryFix(broken!, sample.fix, SAVED, true) : askClaude(broken!))}
             >
               <Knife closed={pulled} />
-              <span>{edited ? "ask Claude for a rewrite" : sample.fixLabel}</span>
+              <span>
+                <small>{pulled ? "The fix is on" : stage === "broken" ? "The fix: pull this switch" : `The fix, after you ${cutId ? "cut a box" : "add the row"}`}</small>
+                {edited ? "ask Claude for a rewrite" : sample.fixLabel}
+              </span>
             </button>
             {stage === "ready" && !cutId && hit && !edited && (
               <button id="run" className="floor-btn" onClick={cut}>{sample.action}</button>
@@ -349,13 +373,14 @@ export default function Home() {
             )}
           </div>
           <nav className="doors" aria-label="Sample queries">
+            <p className="doors-h">Three ways a clean query miscounts. Pick one:</p>
             {samples.map((s, i) => (
               <button key={s.id} className="door" aria-pressed={s.id === sampleId} title={s.label} onClick={() => pick(s.id)}>
                 <b>{i + 1}</b><span>{s.link}</span>
               </button>
             ))}
           </nav>
-          <p className="privacy">Rows stay in this browser. Only the query text and column names go to Claude.</p>
+          <p className="privacy">Rows stay in this browser. Query text and column names go to Claude only if you ask it for a rewrite.</p>
         </Dock>
       </div>
 

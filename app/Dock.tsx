@@ -6,8 +6,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import type { BeltBox } from "../lib/belt";
 import { sound } from "../lib/sound";
 
-const BLACK = "#14161A", KRAFT = "#C79A5E", TAPE = "#A9804A", INK = "#F3EFE4", ORANGE = "#FF5A1F", JOINT = "#1A3DB4", FLOOR = "#18389F";
-const HOLD = { waiting: 0, ready: 1000, clean: 1000, broken: 2600, fixed: 3200 };
+const BLACK = "#14161A", KRAFT = "#C79A5E", TAPE = "#A9804A", INK = "#F3EFE4", ORANGE = "#FF5A1F", JOINT = "var(--joint)", FLOOR = "var(--floor-blue)";
+const HOLD = { waiting: 0, ready: 300, clean: 300, broken: 1200, fixed: 1200 };
 const NONE = [false, false, false, false];
 
 export type DockStage = "waiting" | "ready" | "clean" | "broken" | "fixed";
@@ -30,6 +30,7 @@ export type DockProps = {
   sign: ReactNode; // the front of the hanging sign
   signBack: ReactNode; // its back, shown once the fixed run has been counted
   wall: ReactNode;
+  fixHint: string; // what the blank second window says while the rewrite has not run
   children: ReactNode; // the floor controls
 };
 
@@ -47,9 +48,9 @@ function geo(W: number, H: number) {
   const beltY = Math.max(top + ch + 6 + 2 * eyeR + 12 + boxH, Math.round(H * (phone ? 0.655 : 0.56)));
   const eyeY = beltY - boxH - 12 - eyeR;
   const counterTop = eyeY - eyeR - 6 - ch;
-  const postX = phone ? W - cw / 2 - 8 : Math.round(W * 0.8);
+  const postX = phone ? W - cw / 2 - 18 : Math.round(W * 0.8);
   const eyeX = postX - (phone ? 30 : 44);
-  const floorY = phone ? beltY + beltH + 2 * rollR + (H < 720 ? 18 : 30) : Math.max(beltY + 150, Math.min(beltY + 250, H - 110));
+  const floorY = phone ? beltY + beltH + 2 * rollR + (H < 720 ? 18 : 30) : Math.max(beltY + 150, Math.min(beltY + 250, H - 138));
   const exitX = phone ? W + 12 : postX + 30;
   const cageX = exitX + 12;
   return {
@@ -72,12 +73,12 @@ const short = (t: string) => {
   return p.length === 2 && /^\d+$/.test(p[1]) ? `${p[0][0]}${p[1]}` : t.slice(0, 5);
 };
 
-function Window({ name, cap, value, text, orange, money, wind }: { name: string; cap: string; value: number | null; text: string; orange: boolean[]; money: boolean; wind: boolean }) {
+function Window({ name, cap, value, text, orange, money, wind, hint }: { name: string; cap: string; value: number | null; text: string; orange: boolean[]; money: boolean; wind: boolean; hint?: string }) {
   const ds = value === null ? null : digits(value);
   return (
     <div className="win" data-window={name} data-value={ds ? String(value) : text}>
       <span className="cap">{cap}{money && <i>$</i>}</span>
-      <span className="sr">{ds ? `${money ? "$" : ""}${value}` : text || "blank"}</span>
+      <span className="sr">{ds ? `${money ? "$" : ""}${value}` : text || hint || "blank"}</span>
       {text && !ds ? (
         <div className="flat" aria-hidden="true">{text}</div>
       ) : (
@@ -89,6 +90,7 @@ function Window({ name, cap, value, text, orange, money, wind }: { name: string;
               </span>
             </span>
           ))}
+          {!ds && hint && <span className="unrun">{hint}</span>}
         </div>
       )}
     </div>
@@ -115,12 +117,12 @@ export default function Dock(p: DockProps) {
   const [fly, setFly] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
 
   const stepping = !!boxes && boxes.length > 0 && !reduced && boxes.every((b) => Number.isInteger(b.amount) && b.amount >= 0) && whole(p.written) !== null;
-  const live = useRef({ stage, boxes, reduced, beltOn, stepping });
-  live.current = { stage, boxes, reduced, beltOn, stepping };
+  const live = useRef({ stage, boxes, reduced, beltOn, stepping, total: 0 });
+  live.current = { stage, boxes, reduced, beltOn, stepping, total: whole(p.before) ?? 0 };
   const geoRef = useRef<Geo | null>(null);
   geoRef.current = g;
   const sim = useRef({
-    head: 0, count: 0, counted: new Set<string>(), pauseUntil: 0, phase: "run" as "run" | "hold" | "wind", until: 0,
+    head: 0, count: 0, counted: new Set<string>(), pauseUntil: 0, phase: "run" as "run" | "hold", until: 0,
     sgap: 0, rewindTo: null as number | null, seam: 0, first: true,
     falls: new Map<string, { t0: number; x0: number; slot: number }>(),
     pos: [] as { id: string; x: number; len: number }[],
@@ -181,9 +183,14 @@ export default function Dock(p: DockProps) {
       setSaid(stage === "clean" ? 1 : 0);
       if (stage !== "waiting" && was !== "ready" && was !== "clean") {
         s.phase = "run"; s.counted.clear(); s.falls.clear(); s.count = 0; s.rewindTo = null; s.pauseUntil = 0;
-        s.head = s.first ? (geoRef.current?.eyeX ?? 0) * 0.45 : -8;
+        // The first lap starts with the whole train in view. The wheels open on the real answer and wind
+        // back only when the first carton is about to be counted.
+        const gg = geoRef.current, list = live.current.boxes ?? [];
+        const train = gg ? list.reduce((a, b, i) => a + b.len * gg.unit + (i ? gg.gap : 0), 0) : 0;
+        s.head = s.first && gg ? Math.min(gg.eyeX - 6, Math.max(gg.eyeX * 0.45, train + 4)) : -8;
         s.first = false;
-        setCount(0); setOrange(NONE);
+        s.count = live.current.stepping ? live.current.total : 0;
+        setCount(s.count); setOrange(NONE);
       }
     } else if (stage === "broken") {
       if (!live.current.stepping) { setSaid(1); return; }
@@ -263,6 +270,12 @@ export default function Dock(p: DockProps) {
         if (i > 0) off += list[i - 1].key === b.key ? s.sgap : gg.gap;
         const front = s.head - off, x = front - len;
         off += len;
+        // The last answer stays on the wheels until the next lap's first carton is about to be counted.
+        if (i === 0 && L.stepping && s.phase === "run" && s.rewindTo === null && s.count !== 0 && s.counted.size === 0 && front >= gg.eyeX - gg.v * 0.6 && front < gg.eyeX) {
+          s.count = 0;
+          setWind(true); setCount(0); setOrange(NONE);
+          later(() => setWind(false), 520);
+        }
         if (L.stepping && s.phase === "run" && s.rewindTo === null && front >= gg.eyeX && !s.counted.has(b.id)) {
           s.counted.add(b.id);
           pass(b, list.length, now);
@@ -283,6 +296,7 @@ export default function Dock(p: DockProps) {
           } else out = false;
         }
         if (!out) gone = false;
+        els.current.get(b.id)?.classList.toggle("fell", s.falls.has(b.id));
         els.current.get(b.id)?.setAttribute("transform", `translate(${cx.toFixed(1)} ${cy.toFixed(1)}) rotate(${a.toFixed(1)}) translate(${(-len / 2).toFixed(1)} ${gg.boxH / 2})`);
         s.pos.push({ id: b.id, x, len });
         const dx = cx - gg.eyeX;
@@ -294,12 +308,7 @@ export default function Dock(p: DockProps) {
       if (L.stepping) {
         if (s.phase === "run" && gone) { s.phase = "hold"; s.until = now + HOLD[L.stage]; }
         else if (s.phase === "hold" && now >= s.until && moving) {
-          s.phase = "wind"; s.until = now + 560;
-          s.count = 0;
-          setWind(true); setCount(0); setOrange(NONE);
-        } else if (s.phase === "wind" && now >= s.until) {
           s.phase = "run"; s.head = -8; s.counted.clear(); s.falls.clear();
-          setWind(false);
         }
       }
     };
@@ -369,7 +378,8 @@ export default function Dock(p: DockProps) {
   const showSticker = (b: BeltBox) => b.flagged && (!stepping || stuck.includes(b.id));
   const shown = p.sayNow ? 1 : said;
   const plate = saying || p.note || (stage === "waiting" ? "starting DuckDB in this tab" : "DuckDB, this tab");
-  const took = saying || p.note || p.ms === null ? "" : `last run ${p.ms < 10 ? p.ms.toFixed(1) : Math.round(p.ms)} ms`;
+  const ran = `${p.ms === null ? "" : p.ms < 10 ? p.ms.toFixed(1) : Math.round(p.ms)} ms`;
+  const took = saying || p.note || p.ms === null ? "" : after === null ? `last run ${ran}` : `${money ? "$" : "= "}${after} in ${ran}`;
   const fs = g?.phone ? 12 : 14;
 
   const vars = g ? ({
@@ -425,7 +435,20 @@ export default function Dock(p: DockProps) {
                     <rect className="body" x="0" y={-g.boxH} width={len} height={g.boxH} fill={b.ghost ? "none" : KRAFT} stroke={b.ghost ? INK : "none"} strokeWidth="2" strokeDasharray={b.ghost ? "6 5" : undefined} />
                     {!b.ghost && <rect x={len / 2 - (wide ? 9 : 5)} y={-g.boxH} width={wide ? 18 : 10} height={Math.max(6, (g.boxH - lh) / 2 - 2)} fill={TAPE} />}
                     {banded && <rect className="strap" x={b.tied ? -g.sgap - 1 : 0} y={-g.boxH * 0.24} width={len + (b.tied ? g.sgap + 1 : 0)} height="6" fill={BLACK} />}
-                    {cut && <line className="guide" x1={len / 2} x2={len / 2} y1={-g.boxH - 8} y2="0" stroke={INK} strokeWidth="2" strokeDasharray="5 4" />}
+                    {cut && (() => {
+                      const say = g.phone ? "swipe or tap to cut" : "click or drag to cut", tw = say.length * fs * 0.6 + 34;
+                      return (
+                        <g className="cut-tag" transform={`translate(${len / 2} ${g.beltH / 2 + 11})`}>
+                          <rect x={-tw / 2} y="-21" width={tw} height="20" fill={BLACK} />
+                          <g transform={`translate(${-tw / 2 + 11} -11)`} stroke={INK} strokeWidth="1.6" fill="none">
+                            <circle cx="-3.5" cy="-3.6" r="2.6" /><circle cx="-3.5" cy="3.6" r="2.6" />
+                            <path d="M-1.4 -2.2L10 4.2M-1.4 2.2L10 -4.2" />
+                          </g>
+                          <text x={-tw / 2 + 26} y={-11 + fs * 0.35} fontSize={fs} fontWeight="700" fill={INK}>{say}</text>
+                        </g>
+                      );
+                    })()}
+                    {cut && <line className="guide" x1={len / 2} x2={len / 2} y1={-g.boxH - 10} y2="0" stroke={INK} strokeWidth="3" strokeDasharray="5 4" />}
                     <g className={`label${pending === b.id ? " pending" : ""}`}>
                       <rect x={lx} y={ly} width={lw} height={lh} fill={b.ghost ? "none" : INK} />
                       {rows.map((t, j) => (
@@ -474,14 +497,14 @@ export default function Dock(p: DockProps) {
       <div className="wall">{p.wall}</div>
 
       <div className="switches">
-        <button className="rocker" aria-pressed={soundOn} onClick={() => { sound.set(!soundOn); setSoundOn(!soundOn); }}><i />sound</button>
-        <button className="rocker" aria-pressed={beltOn} onClick={() => setBeltOn(!beltOn)}><i />belt</button>
+        <button className="rocker" aria-pressed={soundOn} onClick={() => { sound.set(!soundOn); setSoundOn(!soundOn); }}><i /><span>sound<b>{soundOn ? "on" : "off"}</b></span></button>
+        <button className="rocker" aria-pressed={beltOn} onClick={() => setBeltOn(!beltOn)}><i /><span>belt<b>{beltOn ? "on" : "off"}</b></span></button>
       </div>
 
       {g && (
         <div className="counter">
           <Window name="written" cap="as written" value={top} text={stage === "waiting" ? "" : after === null ? p.written : ""} orange={topHot} money={money} wind={wind} />
-          <Window name="fixed" cap="fixed" value={bottom} text={stage === "fixed" && held === null ? p.fixed : ""} orange={NONE} money={money} wind={wind} />
+          <Window name="fixed" cap="fixed" value={bottom} text={stage === "fixed" && held === null ? p.fixed : ""} orange={NONE} money={money} wind={wind} hint={stage === "waiting" ? "" : p.fixHint} />
           <p className="plate"><b>{p.measure}</b><span>{plate}</span>{took && <span className="took">{took}</span>}</p>
           <i className={`knob${wind ? " turn" : ""}`} aria-hidden="true" />
         </div>

@@ -18,7 +18,7 @@ for (const [name, viewport, touch] of [["phone", { width: 390, height: 844 }, tr
   await page.evaluate(() => { window.__f = []; let t = performance.now(); const f = (n) => { window.__f.push(n - t); t = n; requestAnimationFrame(f); }; requestAnimationFrame(f); });
   let box;
   for (;;) { // wait for the carton to be on the belt, well before the eye
-    box = await page.locator("#run").boundingBox();
+    box = await page.locator("#run .body").boundingBox(); // the carton itself, without its cut tag
     if (box && box.x > 30 && box.x + box.width < viewport.width * 0.55) break;
     await page.waitForTimeout(50);
   }

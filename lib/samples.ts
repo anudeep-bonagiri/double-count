@@ -25,7 +25,7 @@ export const samples: Sample[] = [
   {
     id: "fan-out",
     label: "Shipped revenue",
-    link: "second shipment",
+    link: "duplicate rows",
     action: "Split order 7 into two shipments",
     fixLabel: "count orders, not boxes",
     refuse: "only order 7 can be cut in this build",
@@ -51,7 +51,7 @@ export const samples: Sample[] = [
   {
     id: "not-in-null",
     label: "Customers with no order",
-    link: "blank label",
+    link: "NULL in NOT IN",
     action: "Add one order with no customer",
     fixLabel: "skip the blank label",
     refuse: "",
@@ -77,7 +77,7 @@ export const samples: Sample[] = [
   {
     id: "between-end",
     label: "November revenue",
-    link: "midnight",
+    link: "end date cutoff",
     action: "Add one order at midnight",
     fixLabel: "stop before midnight",
     refuse: "",
