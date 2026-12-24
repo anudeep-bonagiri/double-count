@@ -20,12 +20,15 @@ export type DockProps = {
   written: string; // the real answer as written, on the table as it is now
   fixed: string; // the rewritten query's real answer on the same table ("" until it holds)
   measure: string;
-  ms: number | null;
   note: string;
   cutId: string | null; // the carton the check can cut
   cutLabel: string;
   refuse: string;
   onCut: () => void;
+  onReplay: (() => void) | null; // runs the same cut again from the whole carton; null when there is none to replay
+  beltOn: boolean; // the belt switch, which lives at the desk
+  onBelt: (on: boolean) => void;
+  soundOn: boolean;
   sayNow: boolean; // the sign has something to say that does not wait for the belt
   sign: ReactNode; // the front of the hanging sign
   signBack: ReactNode; // its back, shown once the fixed run has been counted
@@ -44,19 +47,17 @@ function geo(W: number, H: number) {
   const eyeR = phone ? 14 : 20;
   const beltH = phone ? 20 : 28;
   const rollR = phone ? 7 : 9;
-  const top = phone ? 150 : 28;
-  const beltY = Math.max(top + ch + 6 + 2 * eyeR + 12 + boxH, Math.round(H * (phone ? 0.655 : 0.58)), phone ? H - 276 : 0);
+  const top = phone ? 156 : 28;
+  // Phone: the counter and the belt sit right under the headline, whatever the height. The floor flows on from there.
+  const under = top + ch + 6 + 2 * eyeR + 12 + boxH;
+  const beltY = phone ? under : Math.max(under, Math.round(H * 0.58));
   const eyeY = beltY - boxH - 12 - eyeR;
   const counterTop = eyeY - eyeR - 6 - ch;
   const postX = phone ? W - cw / 2 - 18 : Math.round(W * 0.8);
   const eyeX = postX - (phone ? 30 : 44);
-  const floorY = phone ? beltY + beltH + 2 * rollR + (H < 720 ? 18 : 30) : Math.max(beltY + 150, Math.min(beltY + 250, H - 138));
-  const exitX = phone ? W + 12 : postX + 30;
-  const cageX = exitX + 12;
+  const floorY = phone ? beltY + beltH + 2 * rollR + 12 : Math.max(beltY + 150, Math.min(beltY + 250, H - 138));
   return {
-    W, H, phone, boxH, wheelH, wheelW, cw, ch, eyeR, beltH, rollR, beltY, eyeY, counterTop, postX, eyeX, floorY, exitX, cageX,
-    cageW: W - cageX - 16,
-    cageH: Math.min(230, floorY - beltY - 20),
+    W, H, phone, boxH, wheelH, wheelW, cw, ch, eyeR, beltH, rollR, beltY, eyeY, counterTop, postX, eyeX, floorY,
     unit: phone ? 160 : Math.max(220, Math.min(300, W * 0.234)),
     gap: phone ? 22 : 64,
     sgap: phone ? 5 : 8,
@@ -64,6 +65,11 @@ function geo(W: number, H: number) {
   };
 }
 type Geo = ReturnType<typeof geo>;
+// Where the front of the train stands before a lap: close to the eye, with every carton in view.
+const startHead = (g: Geo, list: BeltBox[]) => {
+  const train = list.reduce((a, b, i) => a + b.len * g.unit + (i ? g.gap : 0), 0);
+  return Math.min(g.eyeX - 6, Math.max(g.eyeX - 30, train + 4));
+};
 
 const whole = (s: string) => (/^\d{1,4}$/.test(s) ? Number(s) : null);
 const digits = (n: number) => String(Math.max(0, Math.min(9999, Math.round(n)))).padStart(4, "0").split("").map(Number);
@@ -98,17 +104,16 @@ function Window({ name, cap, value, text, orange, money, wind, hint }: { name: s
 }
 
 export default function Dock(p: DockProps) {
-  const { stage, boxes, money, cutId } = p;
+  const { stage, boxes, money, cutId, beltOn, soundOn } = p;
   const dock = useRef<HTMLElement>(null);
   const [g, setG] = useState<Geo | null>(null);
   const [reduced, setReduced] = useState(false);
-  const [beltOn, setBeltOn] = useState(true);
-  const [soundOn, setSoundOn] = useState(false);
   const [count, setCount] = useState(0);
   const [orange, setOrange] = useState(NONE);
   const [wind, setWind] = useState(false);
   const [stuck, setStuck] = useState<string[]>([]);
   const [peel, setPeel] = useState(false);
+  const [reveal, setReveal] = useState(false); // the fixed window shows the rewrite's answer once the wheels have moved
   const [said, setSaid] = useState(0); // 0: the sign is up in the roof, 1: it hangs, 2: it has flipped to its back
   const [rock, setRock] = useState(false);
   const [nope, setNope] = useState("");
@@ -122,9 +127,8 @@ export default function Dock(p: DockProps) {
   const geoRef = useRef<Geo | null>(null);
   geoRef.current = g;
   const sim = useRef({
-    head: 0, count: 0, counted: new Set<string>(), pauseUntil: 0, phase: "run" as "run" | "hold", until: 0,
+    head: 0, count: 0, counted: new Set<string>(), pauseUntil: 0, phase: "run" as "run" | "hold" | "park", until: 0,
     sgap: 0, rewindTo: null as number | null, seam: 0, first: true,
-    falls: new Map<string, { t0: number; x0: number; slot: number }>(),
     pos: [] as { id: string; x: number; len: number }[],
   });
   const els = useRef(new Map<string, SVGGElement>());
@@ -135,7 +139,7 @@ export default function Dock(p: DockProps) {
   const drag = useRef<{ x: number; y: number; done: boolean } | null>(null);
   const prev = useRef<DockStage>("waiting");
   const touched = useRef(false); // the visitor has used the page, so the knife never cuts by itself
-  const auto = useRef<(x: number) => void>(() => {});
+  const played = useRef(false); // the cut has played by itself once
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const later = (fn: () => void, ms: number) => { timers.current.push(setTimeout(fn, ms)); };
 
@@ -155,7 +159,7 @@ export default function Dock(p: DockProps) {
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
   useEffect(() => {
     const hands = () => { touched.current = true; };
-    const evs = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
+    const evs = ["pointerdown", "keydown"] as const;
     evs.forEach((e) => window.addEventListener(e, hands, { passive: true }));
     return () => evs.forEach((e) => window.removeEventListener(e, hands));
   }, []);
@@ -172,38 +176,36 @@ export default function Dock(p: DockProps) {
   useEffect(() => {
     const s = sim.current, was = prev.current, now = performance.now();
     prev.current = stage;
-    const again = (delay: number) => {
-      const gone = s.phase !== "run";
+    const again = (delay: number, from: number) => {
+      const gone = s.phase === "hold";
       s.pauseUntil = now + delay;
       s.phase = "run";
       s.counted.clear();
-      s.falls.clear();
-      s.count = 0;
-      setWind(true);
-      setCount(0);
+      s.count = from;
+      setCount(from);
       setOrange(NONE);
-      later(() => setWind(false), 520);
+      if (!from) { setWind(true); later(() => setWind(false), 520); }
       if (gone) s.head = -8;
       else s.rewindTo = Math.min(s.head, (geoRef.current?.eyeX ?? 0) - 30);
     };
     if (stage === "waiting" || stage === "ready" || stage === "clean") {
-      setStuck([]); setPeel(false); setPending(""); setFly(null);
+      setStuck([]); setPeel(false); setPending(""); setFly(null); setReveal(false);
       setSaid(stage === "clean" ? 1 : 0);
       if (stage !== "waiting" && was !== "ready" && was !== "clean") {
-        s.phase = "run"; s.counted.clear(); s.falls.clear(); s.count = 0; s.rewindTo = null; s.pauseUntil = 0;
-        // The first lap starts with the whole train in view. The wheels open on the real answer and wind
+        s.phase = "run"; s.counted.clear(); s.count = 0; s.rewindTo = null; s.pauseUntil = 0;
+        // A lap starts with the whole train in view. The wheels open on the real answer and wind
         // back only when the first carton is about to be counted.
-        const gg = geoRef.current, list = live.current.boxes ?? [];
-        const train = gg ? list.reduce((a, b, i) => a + b.len * gg.unit + (i ? gg.gap : 0), 0) : 0;
-        s.head = s.first && gg ? Math.min(gg.eyeX - 6, Math.max(gg.eyeX * 0.45, train + 4)) : -8;
+        const gg = geoRef.current;
+        s.head = gg ? startHead(gg, live.current.boxes ?? []) : -8;
         if (s.first) s.pauseUntil = now + 2400; // a beat to read the answer and the whole train before anything moves
         s.first = false;
         s.count = live.current.stepping ? live.current.total : 0;
         setCount(s.count); setOrange(NONE);
       }
     } else if (stage === "broken") {
-      if (!live.current.stepping) { setSaid(1); return; }
+      if (!live.current.stepping) { setSaid(1); setReveal(true); return; }
       setSaid(0);
+      setReveal(false);
       s.sgap = 0;
       setRock(true);
       later(() => setRock(false), 460);
@@ -217,13 +219,13 @@ export default function Dock(p: DockProps) {
         }, 170);
         later(() => { setFly(null); setPending(""); }, 620);
       }
-      again(800);
+      again(320, live.current.total); // the wheels keep the answer as written until the carton that changes it is counted
     } else if (stage === "fixed") {
       if (!live.current.stepping) { setSaid(2); setStuck([]); return; }
       sound.thunk();
       setPeel(true);
       later(() => { setStuck([]); setPeel(false); }, 700);
-      again(560);
+      again(560, 0);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage, p.runKey]);
@@ -231,22 +233,37 @@ export default function Dock(p: DockProps) {
   // The belt. One loop moves the cartons, and the counter steps only when a carton breaks the beam.
   useEffect(() => {
     let raf = 0, last = performance.now();
-    const pass = (b: BeltBox, all: number, now: number) => {
+    const pass = (b: BeltBox, all: BeltBox[]) => {
       const s = sim.current, st = live.current.stage;
+      if (st === "broken") {
+        // After a cut the wheels hold the answer as written. Only the carton the added row changed moves them,
+        // and the belt stops on it. Both answers are already back from DuckDB by now.
+        if (b.counted) flash("blink", 170);
+        else if (!b.flagged) flash("squint", 420);
+        if (b.flagged) {
+          const from = s.count;
+          s.count += b.counted ? b.amount : -b.amount;
+          setCount(s.count);
+          setOrange(moved(from, s.count));
+          sound.clack();
+          later(() => flash("wide", 440), 150); // the double take
+          later(() => setStuck((x) => (x.includes(b.id) ? x : [...x, b.id])), 240);
+        }
+        const told = all.every((x) => !x.flagged || s.counted.has(x.id));
+        if (told && b.flagged) s.phase = "park";
+        if (told && (b.flagged || s.counted.size === all.length)) {
+          setReveal(true);
+          later(() => setSaid((x) => Math.max(x, 1)), b.flagged ? 450 : 250);
+        }
+        return;
+      }
       if (b.counted) {
-        const from = s.count;
         s.count += b.amount;
         setCount(s.count);
-        if (b.flagged) setOrange(moved(from, s.count));
         flash("blink", 170);
         sound.clack();
-      } else if (!b.flagged) flash("squint", 420);
-      if (b.flagged) {
-        s.pauseUntil = now + 620; // the double take
-        later(() => flash("wide", 440), 150);
-        later(() => setStuck((x) => (x.includes(b.id) ? x : [...x, b.id])), 240);
-      }
-      if (s.counted.size === all) later(() => setSaid((x) => (st === "broken" ? Math.max(x, 1) : st === "fixed" ? 2 : x)), b.flagged ? 700 : 250);
+      } else flash("squint", 420);
+      if (s.counted.size === all.length && st === "fixed") later(() => setSaid(2), 250);
     };
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
@@ -280,41 +297,21 @@ export default function Dock(p: DockProps) {
         const front = s.head - off, x = front - len;
         off += len;
         // The last answer stays on the wheels until the next lap's first carton is about to be counted.
-        if (i === 0 && moving && L.stepping && s.phase === "run" && s.rewindTo === null && s.count !== 0 && s.counted.size === 0 && front >= gg.eyeX - gg.v * 0.6 && front < gg.eyeX) {
+        if (i === 0 && moving && L.stepping && L.stage !== "broken" && s.phase === "run" && s.rewindTo === null && s.count !== 0 && s.counted.size === 0 && front >= gg.eyeX - gg.v * 0.6 && front < gg.eyeX) {
           s.count = 0;
           setWind(true); setCount(0); setOrange(NONE);
           later(() => setWind(false), 520);
         }
         if (L.stepping && s.phase === "run" && s.rewindTo === null && front >= gg.eyeX && !s.counted.has(b.id)) {
           s.counted.add(b.id);
-          pass(b, list.length, now);
+          pass(b, list);
         }
-        let cx = x + len / 2, cy = gg.beltY - gg.boxH / 2, a = 0, out = x > gg.W + 4;
-        if (!gg.phone && !L.reduced) {
-          if (cx > gg.exitX && !s.falls.has(b.id)) s.falls.set(b.id, { t0: now, x0: cx, slot: s.falls.size });
-          const f = s.falls.get(b.id);
-          if (f) {
-            const tf = (now - f.t0) / 1000, q = Math.min(1, tf / 0.5);
-            const tx = gg.cageX + 10 + gg.boxH / 2 + (f.slot % 2) * Math.max(0, gg.cageW - gg.boxH - 20);
-            const ty = gg.floorY - 8 - len / 2;
-            cx = f.x0 + (tx - f.x0) * (1 - (1 - q) * (1 - q));
-            cy += (ty - cy) * q * q;
-            a = 90 * q;
-            if (q >= 1) cy -= 12 * Math.sin(Math.PI * Math.min(1, (tf - 0.5) / 0.26));
-            out = tf > 0.8;
-          } else out = false;
-        }
-        if (!out) gone = false;
-        els.current.get(b.id)?.classList.toggle("fell", s.falls.has(b.id));
-        els.current.get(b.id)?.setAttribute("transform", `translate(${cx.toFixed(1)} ${cy.toFixed(1)}) rotate(${a.toFixed(1)}) translate(${(-len / 2).toFixed(1)} ${gg.boxH / 2})`);
+        const cx = x + len / 2;
+        if (x <= gg.W + 4) gone = false; // the belt runs off the right edge
+        els.current.get(b.id)?.setAttribute("transform", `translate(${x.toFixed(1)} ${gg.beltY})`);
         s.pos.push({ id: b.id, x, len });
-        // Nobody has touched the page after the opening beat: the knife makes the same cut by itself, once.
-        if (b.id === L.cutId && !touched.current && !L.reduced && moving && s.phase === "run" && x > 24 && front < gg.eyeX - 2 && !s.counted.has(b.id)) {
-          touched.current = true;
-          auto.current(cx);
-        }
         const dx = cx - gg.eyeX;
-        if (!s.falls.has(b.id) && Math.abs(dx) < near) { near = Math.abs(dx); nearDx = dx; }
+        if (Math.abs(dx) < near) { near = Math.abs(dx); nearDx = dx; }
       }
       const k = Math.max(-1, Math.min(1, nearDx / 150));
       pupil.current?.setAttribute("transform", `translate(${(k * gg.eyeR * 0.4).toFixed(1)} ${(gg.eyeR * (near < 260 ? 0.34 : 0.12)).toFixed(1)})`);
@@ -322,7 +319,7 @@ export default function Dock(p: DockProps) {
       if (L.stepping) {
         if (s.phase === "run" && gone) { s.phase = "hold"; s.until = now + HOLD[L.stage]; }
         else if (s.phase === "hold" && now >= s.until && moving) {
-          s.phase = "run"; s.head = -8; s.counted.clear(); s.falls.clear();
+          s.phase = "run"; s.head = -8; s.counted.clear();
         }
       }
     };
@@ -352,15 +349,32 @@ export default function Dock(p: DockProps) {
       return;
     }
     if (!drawn) line(hit.x + hit.len / 2, g.beltY - g.boxH - 14, hit.x + hit.len / 2, g.beltY + 4);
-    setBeltOn(true);
+    p.onBelt(true);
     p.onCut();
     later(() => { drag.current = null; if (knife.current) knife.current.style.visibility = "hidden"; }, 320);
   };
-  auto.current = (x) => {
-    setSaying("no one cut it, so the knife did");
-    later(() => setSaying(""), 4200);
-    cutAt(x, false);
+  // Nobody has touched the page: the knife makes the same cut by itself, once, a beat after the first answer is in.
+  // It is the real cut. The row goes in and the query reruns before a wheel moves.
+  useEffect(() => {
+    if (!canCut || !g || touched.current || played.current) return;
+    const t = setTimeout(() => {
+      if (touched.current || played.current) return;
+      played.current = true;
+      const hit = sim.current.pos.find((b) => b.id === cutId);
+      if (hit) { cutAt(hit.x + hit.len / 2, false); sheath(320); }
+      else p.onCut();
+    }, reduced ? 0 : 250);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canCut, cutId, reduced, !!g]);
+  // The cut plays once and stops. The cut carton is then a button that runs it again.
+  const replayKey = stage === "broken" && p.onReplay ? boxes?.find((b) => b.added && b.again)?.key ?? null : null;
+  const replay = () => {
+    const hit = sim.current.pos.find((b) => boxes?.some((x) => x.id === b.id && x.key === replayKey));
+    if (hit && g) line(hit.x - 2, g.beltY - g.boxH - 14, hit.x - 2, g.beltY + 4);
     sheath(320);
+    p.onBelt(true);
+    p.onReplay?.();
   };
   const at = (e: PointerEvent) => {
     const r = dock.current!.getBoundingClientRect();
@@ -393,15 +407,13 @@ export default function Dock(p: DockProps) {
   // What the two windows read.
   const after = whole(p.written), start = whole(p.before), held = whole(p.fixed);
   const top = stage === "waiting" ? null : stepping && stage !== "fixed" ? count : after;
-  const bottom = stage !== "fixed" ? null : stepping ? count : held;
+  const bottom = stage === "fixed" ? (stepping ? count : held) : stage === "broken" && reveal ? held : null;
   const topHot = stepping ? (stage === "fixed" ? NONE : orange) : stage === "broken" && after !== null && start !== null ? moved(start, after) : NONE;
   const showSticker = (b: BeltBox) => b.flagged && (!stepping || stuck.includes(b.id));
   const shown = p.sayNow ? 1 : said;
   const plate = saying || p.note || (stage === "waiting" ? "starting DuckDB in this tab" : "DuckDB, this tab");
-  const ran = `${p.ms === null ? "" : p.ms < 10 ? p.ms.toFixed(1) : Math.round(p.ms)} ms`;
   // The wheels are a running tally while cartons pass the eye. The plate always prints the query's whole answer.
-  const tally = stepping && stage !== "waiting" && count !== (stage === "fixed" ? held : after);
-  const took = p.ms === null ? "" : after === null ? `last run ${ran}` : `= ${money ? "$" : ""}${after} in ${ran}`;
+  const tally = stepping && (stage === "ready" || stage === "fixed") && count !== (stage === "fixed" ? held : after);
   const fs = g?.phone ? 12 : 14;
 
   const vars = g ? ({
@@ -424,14 +436,14 @@ export default function Dock(p: DockProps) {
             <rect y={g.floorY} width={g.W} height={g.H - g.floorY} fill={FLOOR} />
             <rect x={g.postX - 8} y={g.counterTop + 10} width="16" height={g.floorY - g.counterTop - 10} fill={BLACK} />
             <rect x={g.postX - 26} y={g.floorY - 8} width="52" height="8" fill={BLACK} />
-            {Array.from({ length: Math.ceil((Math.min(g.W, g.exitX) - (g.phone ? 60 : 130)) / (g.phone ? 150 : 260)) }, (_, i) => (
+            {Array.from({ length: Math.ceil((g.W - (g.phone ? 60 : 130)) / (g.phone ? 150 : 260)) }, (_, i) => (
               <rect key={i} x={(g.phone ? 40 : 90) + i * (g.phone ? 150 : 260)} y={g.beltY + g.beltH} width="8" height={g.floorY - g.beltY - g.beltH} fill={BLACK} />
             ))}
-            {Array.from({ length: Math.ceil(Math.min(g.W, g.exitX) / (g.rollR * 2 + 6)) }, (_, i) => (
+            {Array.from({ length: Math.ceil(g.W / (g.rollR * 2 + 6)) }, (_, i) => (
               <circle key={i} cx={g.rollR + 2 + i * (g.rollR * 2 + 6)} cy={g.beltY + g.beltH + g.rollR - 2} r={g.rollR} fill={BLACK} stroke={JOINT} strokeWidth="2" />
             ))}
-            <rect x="-4" y={g.beltY} width={Math.min(g.W, g.exitX) + 4} height={g.beltH} fill={BLACK} />
-            <line ref={seam} x1="0" x2={Math.min(g.W, g.exitX)} y1={g.beltY + g.beltH / 2} y2={g.beltY + g.beltH / 2} stroke={INK} strokeOpacity="0.4" strokeWidth="2" strokeDasharray="10 38" />
+            <rect x="-4" y={g.beltY} width={g.W + 8} height={g.beltH} fill={BLACK} />
+            <line ref={seam} x1="0" x2={g.W} y1={g.beltY + g.beltH / 2} y2={g.beltY + g.beltH / 2} stroke={INK} strokeOpacity="0.4" strokeWidth="2" strokeDasharray="10 38" />
             <line x1={g.eyeX} x2={g.eyeX} y1={g.eyeY + g.eyeR} y2={g.beltY} stroke={INK} strokeWidth="1.5" strokeDasharray="3 4" strokeOpacity="0.75" />
           </g>
 
@@ -443,24 +455,29 @@ export default function Dock(p: DockProps) {
               const lw = Math.min(len - 6, wide ? (g.phone ? 78 : 108) : len - 6), lh = rows.length * (fs + 3) + 7;
               const lx = wide ? 5 : (len - lw) / 2, ly = -g.boxH + (g.boxH - lh) / 2 + 5;
               const cut = canCut && b.id === cutId;
+              const again = !!replayKey && b.key === replayKey;
+              const lead = again && boxes!.findIndex((x) => x.key === replayKey) === i; // the front half carries the button and its tag
               const banded = stage === "fixed" && (b.tied || boxes![i + 1]?.tied);
               const mark = b.ghost ? "–" : b.again ? "2×" : "+";
               return (
                 <g
                   key={b.id}
                   ref={(el) => { if (el) els.current.set(b.id, el); else els.current.delete(b.id); }}
-                  className={`box${b.ghost ? " ghost" : ""}${nope === b.id ? " nope" : ""}${cut ? " cuttable" : ""}`}
+                  className={`box${b.ghost ? " ghost" : ""}${nope === b.id ? " nope" : ""}${cut ? " cuttable" : ""}${again ? " again" : ""}`}
                   data-box={`${b.key}${b.detail ? `, ${b.detail}` : ""}`}
-                  {...(cut ? { id: "run", role: "button", tabIndex: 0, "aria-label": p.cutLabel, onKeyDown: key } : { "aria-hidden": true })}
+                  {...(cut ? { id: "run", role: "button", tabIndex: 0, "aria-label": p.cutLabel, onKeyDown: key }
+                    : lead ? { id: "replay", role: "button", tabIndex: 0, "aria-label": "Replay the cut", onClick: replay, onKeyDown: (e: KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); replay(); } } }
+                    : again ? { "aria-hidden": true, onClick: replay }
+                    : { "aria-hidden": true })}
                 >
                   <g className="tilt">
                     <rect className="body" x="0" y={-g.boxH} width={len} height={g.boxH} fill={b.ghost ? "none" : KRAFT} stroke={b.ghost ? INK : "none"} strokeWidth="2" strokeDasharray={b.ghost ? "6 5" : undefined} />
                     {!b.ghost && <rect x={len / 2 - (wide ? 9 : 5)} y={-g.boxH} width={wide ? 18 : 10} height={Math.max(6, (g.boxH - lh) / 2 - 2)} fill={TAPE} />}
                     {banded && <rect className="strap" x={b.tied ? -g.sgap - 1 : 0} y={-g.boxH * 0.24} width={len + (b.tied ? g.sgap + 1 : 0)} height="6" fill={BLACK} />}
-                    {cut && (() => {
-                      const say = g.phone ? "tap to cut" : "click to cut", tw = say.length * fs * 0.6 + 34;
+                    {(cut || lead) && (() => {
+                      const say = `${g.phone ? "tap" : "click"} to ${cut ? "cut" : "replay"}`, tw = say.length * fs * 0.6 + 34;
                       return (
-                        <g className="cut-tag" transform={`translate(${len / 2} ${g.beltH / 2 + 11})`}>
+                        <g className="cut-tag" transform={`translate(${cut ? len / 2 : 0} ${g.beltH / 2 + 11})`}>
                           <rect x={-tw / 2} y="-21" width={tw} height="20" fill={BLACK} />
                           <g transform={`translate(${-tw / 2 + 11} -11)`} stroke={INK} strokeWidth="1.6" fill="none">
                             <circle cx="-3.5" cy="-3.6" r="2.6" /><circle cx="-3.5" cy="3.6" r="2.6" />
@@ -494,15 +511,6 @@ export default function Dock(p: DockProps) {
               <rect className="fly" width={g.phone ? 30 : 60} height={g.phone ? 22 : 34} fill={INK}
                 style={{ ["--x0" as string]: `${fly.x0}px`, ["--y0" as string]: `${fly.y0}px`, ["--x1" as string]: `${fly.x1}px`, ["--y1" as string]: `${fly.y1}px` }} />
             )}
-            {!g.phone && (
-              <g className="cage" transform={`translate(${g.cageX} ${g.floorY})`} stroke={BLACK} fill="none">
-                <rect x="0" y={-g.cageH - 14} width={g.cageW} height={g.cageH} strokeWidth="5" />
-                {Array.from({ length: Math.floor(g.cageW / 26) }, (_, i) => <line key={i} x1={(i + 1) * 26} x2={(i + 1) * 26} y1={-g.cageH - 14} y2="-14" strokeWidth="2" />)}
-                <line x1="0" x2={g.cageW} y1={-g.cageH / 2 - 14} y2={-g.cageH / 2 - 14} strokeWidth="2" />
-                <circle cx="22" cy="-7" r="7" fill={BLACK} />
-                <circle cx={g.cageW - 22} cy="-7" r="7" fill={BLACK} />
-              </g>
-            )}
             <g ref={eye} className={`eye${stage === "waiting" ? " shut" : ""}${stage === "fixed" ? " narrow" : ""}`} transform={`translate(${g.eyeX} ${g.eyeY})`}>
               <rect x={-g.eyeR - 5} y={-g.eyeR - 12} width={g.eyeR * 2 + 10} height={g.eyeR * 2 + 17} fill={BLACK} />
               <g className="lens">
@@ -518,16 +526,11 @@ export default function Dock(p: DockProps) {
 
       <div className="wall">{p.wall}</div>
 
-      <div className="switches">
-        <button className="rocker" aria-pressed={soundOn} onClick={() => { sound.set(!soundOn); setSoundOn(!soundOn); }}><i /><span>sound<b>{soundOn ? "on" : "off"}</b></span></button>
-        <button className="rocker" aria-pressed={beltOn} onClick={() => setBeltOn(!beltOn)}><i /><span>belt<b>{beltOn ? "on" : "off"}</b></span></button>
-      </div>
-
       {g && (
         <div className="counter">
-          <Window name="written" cap={tally && stage !== "fixed" ? "counting" : "as written"} value={top} text={stage === "waiting" ? "" : after === null ? p.written : ""} orange={topHot} money={money} wind={wind} />
-          <Window name="fixed" cap={tally && stage === "fixed" ? "counting" : "fixed"} value={bottom} text={stage === "fixed" && held === null ? p.fixed : ""} orange={NONE} money={money} wind={wind} hint={stage === "waiting" ? "" : p.fixHint} />
-          <p className="plate"><b>{p.measure}</b>{took && <span className="took">{took}</span>}<span>{plate}</span></p>
+          <Window name="written" cap={tally && stage === "ready" ? "counting" : "as written"} value={top} text={stage === "waiting" ? "" : after === null ? p.written : ""} orange={topHot} money={money} wind={wind} />
+          <Window name="fixed" cap={tally && stage === "fixed" ? "counting" : "fixed"} value={bottom} text={(stage === "fixed" || (stage === "broken" && reveal)) && held === null ? p.fixed : ""} orange={NONE} money={money} wind={wind} hint={stage === "waiting" ? "" : p.fixHint} />
+          <p className="plate"><b>{p.measure}</b><span>{plate}</span></p>
           <i className={`knob${wind ? " turn" : ""}`} aria-hidden="true" />
         </div>
       )}

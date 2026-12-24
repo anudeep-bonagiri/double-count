@@ -6,6 +6,7 @@ import { browserEngine } from "../lib/browser-engine";
 import { answer, loadTables, runChecks, same, show, verifyFix, type Answer, type CheckResult, type FixResult, type Run, type Table } from "../lib/checks";
 import { buildRows, footsTo, listLines, type Line } from "../lib/lines";
 import { samples } from "../lib/samples";
+import { sound } from "../lib/sound";
 
 const NAMES: Record<string, string> = {
   "fan-out": "Second row on a join",
@@ -109,6 +110,9 @@ export default function Home() {
   const [active, setActive] = useState<string | null>(null);
   const [afterLines, setAfterLines] = useState<Record<string, Line[] | null>>({});
   const [fixes, setFixes] = useState<Record<string, Fix>>({});
+  const [ahead, setAhead] = useState<Record<string, Fix>>({}); // the saved fix, already rerun on the breaking table when the row went in
+  const [beltOn, setBeltOn] = useState(true);
+  const [soundOn, setSoundOn] = useState(false);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -127,6 +131,7 @@ export default function Home() {
     setActive(null);
     setAfterLines({});
     setFixes({});
+    setAhead({});
     setNotes({});
     setError("");
     setLap((n) => n + 1);
@@ -181,14 +186,28 @@ export default function Home() {
   }
 
   // The cut. The one row goes into the table and the query as written runs again, here, timed.
-  async function cut() {
+  // The saved rewrite runs on the same table in the same breath, so the second window can show its real answer beside the first.
+  async function cut(again = false) {
     const hit = armed?.res.find((x) => x.status === "broken");
-    if (!armed || !hit || results || cutting.current === turn.current) return;
+    if (!armed || !hit || (results && !again) || cutting.current === turn.current) return;
     const mine = (cutting.current = turn.current);
     try {
-      const out = await serial(async () => timed(await browserEngine(), query, hit.breakingTables!));
+      const out = await serial(async () => {
+        const run = await browserEngine();
+        const first = await timed(run, query, hit.breakingTables!);
+        let saved: Fix | null = null;
+        if (hit.check === sample.id) {
+          const result = await verifyFix(run, query, sample.fix, sample.tables, hit.breakingTables!);
+          if (result.holds) {
+            const l = await listLines(run, sample.fixLines, hit.breakingTables!);
+            saved = { sql: sample.fix, source: SAVED, result, lines: footsTo(l, result.onBreaking!) ? l : null };
+          }
+        }
+        return { ...first, saved };
+      });
       if (mine !== turn.current) return;
       if (!same(out.a, hit.after!)) { setError("The rerun did not match the check, so nothing is shown."); return; }
+      if (out.saved) setAhead({ [hit.check]: out.saved });
       setMs(out.ms);
       setResults(armed.res);
       setAfterLines(armed.listed);
@@ -196,6 +215,12 @@ export default function Home() {
     } catch (e) {
       if (mine === turn.current) setError(`DuckDB could not run this query: ${firstLine(e)}`);
     }
+  }
+
+  // The carton goes back whole and the same cut runs again: the row goes in and the query reruns.
+  function replay() {
+    clear();
+    cut(true);
   }
 
   // The desk: any query, checked against the sample tables.
@@ -293,6 +318,7 @@ export default function Home() {
   const r = results?.find((x) => x.check === active) ?? null;
   const broken = r?.status === "broken" ? r : null;
   const fix = broken ? fixes[broken.check] : undefined;
+  const early = broken && !fix ? ahead[broken.check] : undefined;
   const stage = !start ? "waiting" : !results ? "ready" : !broken ? "clean" : fix ? "fixed" : "broken";
   const money = !edited && sample.money;
   const canSave = !!broken && !edited && broken.check === sample.id;
@@ -316,6 +342,17 @@ export default function Home() {
   const measure = /\b(?:SUM|COUNT|AVG|MIN|MAX)\s*\([^()]*\)/i.exec(query)?.[0] ?? "your query";
   const plateNote = busy || (note.includes("not connected") ? "Claude is not connected" : "") || (stage === "waiting" && edited ? "edited: press Run my query" : "");
   const pulled = stage === "fixed";
+  // The query, posted on the wall on a laptop and on the floor under the belt on a phone.
+  const slips = (
+    <div className="slips">
+      <Slip kind="asked" cap={edited ? "Your query, run in this tab" : "The query on this belt"} sql={query} mark={(l) => CAUSE.test(l)} />
+      {fix && <Slip kind="fix" cap={`Fixed: ${fix.source}, rerun here`} sql={fix.sql} mark={(l) => !query.split("\n").some((q) => q.trim() === l.trim())} />}
+      <p className="slip-links">
+        <button onClick={toPaste}>Paste your own SQL</button>
+        {broken && <button onClick={toRows}>See the rows</button>}
+      </p>
+    </div>
+  );
 
   return (
     <main data-stage={stage}>
@@ -327,14 +364,17 @@ export default function Home() {
           money={money}
           before={start ? show(start.foot) : ""}
           written={broken ? show(broken.after!) : start ? show(start.foot) : ""}
-          fixed={fix ? show(fix.result.onBreaking!) : ""}
+          fixed={fix ? show(fix.result.onBreaking!) : early ? show(early.result.onBreaking!) : ""}
           measure={measure}
-          ms={ms}
           note={plateNote}
+          onReplay={stage === "broken" && !edited && armed ? replay : null}
+          beltOn={beltOn}
+          onBelt={setBeltOn}
+          soundOn={soundOn}
           cutId={cutId}
           cutLabel={sample.action}
           refuse={sample.refuse}
-          onCut={cut}
+          onCut={() => cut()}
           sayNow={!!error || stage === "clean" || (!!note && stage === "broken")}
           wall={
             <>
@@ -345,17 +385,10 @@ export default function Home() {
                 Each box is a row {edited ? "your" : "this"} query {sampleId === "fan-out" ? "joined" : "kept"}.{" "}
                 <span className="roomy">The counter is its {measure.split("(")[0].toUpperCase()}, run by DuckDB in this tab.{" "}</span>
                 {sampleId === "fan-out"
-                  ? <><span className="on-phone">Tap order 7 to cut it.</span><span className="on-laptop">Click order 7 to cut it.</span></>
+                  ? <><span className="on-phone">Tap</span><span className="on-laptop">Click</span> order 7 to {stage === "broken" ? "replay the cut" : "cut it"}.</>
                   : "Add the one row below."}
               </p>
-              <div className="slips">
-                <Slip kind="asked" cap={edited ? "Your query, run in this tab" : "The query on this belt"} sql={query} mark={(l) => CAUSE.test(l)} />
-                {fix && <Slip kind="fix" cap={`Fixed: ${fix.source}, rerun here`} sql={fix.sql} mark={(l) => !query.split("\n").some((q) => q.trim() === l.trim())} />}
-                <p className="slip-links">
-                  <button onClick={toPaste}>Paste your own SQL</button>
-                  {broken && <button onClick={toRows}>See the rows</button>}
-                </p>
-              </div>
+              {slips}
             </>
           }
           sign={
@@ -368,7 +401,7 @@ export default function Home() {
               </>
             ) : null
           }
-          fixHint={stage === "broken" ? "pull the switch" : cutId ? "cut a box to compare" : "add the row to compare"}
+          fixHint={stage === "broken" ? (early ? "" : "pull the switch") : cutId ? "cut a box to compare" : "add the row to compare"}
           signBack={fix ? <p className="line green">{fix.result.reason}</p> : null}
         >
           <div className="levers">
@@ -380,17 +413,18 @@ export default function Home() {
             >
               <Knife closed={pulled} />
               <span>
-                <small>{pulled ? "The fix is on" : stage === "broken" ? "Run the fix: pull this switch" : `The fix, after you ${cutId ? "cut a box" : "add the row"}`}</small>
+                <small>{pulled ? "The fix is on" : stage === "broken" ? (early ? "See the fix on the belt: pull this switch" : "Run the fix: pull this switch") : `The fix, after you ${cutId ? "cut a box" : "add the row"}`}</small>
                 {edited ? "ask Claude for a rewrite" : sample.fixLabel}
               </span>
             </button>
             {stage === "ready" && !cutId && hit && !edited && (
-              <button id="run" className="floor-btn" onClick={cut}>{sample.action}</button>
+              <button id="run" className="floor-btn" onClick={() => cut()}>{sample.action}</button>
             )}
             {(stage === "broken" || stage === "fixed" || stage === "clean") && (
               <button id="again" className="floor-btn" onClick={clear}>Start over</button>
             )}
           </div>
+          {slips}
           <nav className="doors" aria-label="Sample queries">
             <p className="doors-h">Three ways a clean query miscounts. Pick one:</p>
             {samples.map((s, i) => (
@@ -407,6 +441,11 @@ export default function Home() {
         <div className="desk-in">
           <div className="paste">
             <h2>The dispatch desk</h2>
+            <div className="switches">
+              <button className="rocker" aria-pressed={beltOn} onClick={() => setBeltOn(!beltOn)}><i /><span>belt <b>{beltOn ? "on" : "off"}</b></span></button>
+              <button className="rocker" aria-pressed={soundOn} onClick={() => { sound.set(!soundOn); setSoundOn(!soundOn); }}><i /><span>sound <b>{soundOn ? "on" : "off"}</b></span></button>
+              {ms !== null && <p className="took">Last run of the query: {ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms, measured in this tab.</p>}
+            </div>
             <label htmlFor="q">Paste the SQL an AI wrote for you (DuckDB SQL)</label>
             <textarea
               id="q" value={query} spellCheck={false} autoCapitalize="off" autoCorrect="off"
@@ -506,11 +545,12 @@ export default function Home() {
               </p>
               <p>
                 Not built yet: drafting starting rows for your own table layout, and the benchmark scoreboard. You can edit
-                the query, and it runs against the sample tables above. Only order 7 can be cut, and only once.
+                the query, and it runs against the sample tables above. Only order 7 can be cut. When the page opens the cut
+                plays once by itself: the row is added and the query reruns before the counter moves.
               </p>
               <p>
                 The sample rows are made up. The boxes on the belt come from running each sample query with the total
-                removed, and they are drawn only when they add up to the real answer. The time on the counter plate is
+                removed, and they are drawn only when they add up to the real answer. The time at the top of this desk is
                 the last run of the query, measured in this tab.
               </p>
             </details>

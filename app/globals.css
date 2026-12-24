@@ -49,24 +49,29 @@ h1 span:nth-child(odd)::after { content: "\A"; white-space: pre; }
 .slip-links { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .slip-links button { pointer-events: auto; min-height: 40px; padding: 4px 10px; background: var(--ink); color: var(--black); font-size: 12px; font-weight: 700; }
 .slip-links button:active { transform: scale(0.97); }
-/* Tall phone: the counter hangs lower, so the intro runs the full width above it. */
-@media (max-width: 719px) and (min-height: 800px) {
-  .hook { max-width: none; }
+/* Phone: the belt and the counter sit right under the headline. The query and the rest of the floor flow on below. */
+@media (max-width: 719px) {
+  .dock { height: auto; min-height: max(100svh, 700px); }
+  .dock .floor { position: relative; top: auto; bottom: auto; margin-top: var(--floor, 502px); }
+  .wall .slips { display: none; }
+  .floor .slips { margin: 0; max-width: none; }
+  .floor .slip-links { order: -1; }
+  .told .hook { visibility: visible; }
+  .sign { padding-top: 58px; }
+  .chain { height: 60px; }
 }
-@media (max-width: 719px) and (max-height: 799px) {
-  .roomy { display: none; }
-  .slip-links button { min-height: 30px; padding: 2px 8px; }
-}
-@media (max-width: 719px) and (max-height: 760px) {
-  .hook { font-size: 12px; }
-  .slip { font-size: 11px; }
+@media (min-width: 720px) {
+  .floor .slips { display: none; }
 }
 
-.switches { position: absolute; top: 10px; right: 10px; display: flex; gap: 6px; }
-.rocker { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 48px; min-height: 48px; padding: 4px 2px 0; font-size: 12px; line-height: 1.15; }
+/* the belt and sound switches, at the desk */
+.switches { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0 0 14px; }
+.took { margin: 0; font-size: 13px; flex: 1 1 200px; }
+.rocker { display: flex; align-items: center; gap: 8px; min-width: 48px; min-height: 48px; font-size: 13px; line-height: 1.15; }
 .rocker i { width: 36px; height: 34px; background: var(--black); position: relative; }
+.rocker i { box-shadow: inset 0 0 0 2px var(--ink); }
 .rocker i::after { content: ""; position: absolute; left: 5px; right: 5px; height: 12px; bottom: 5px; background: var(--ink); opacity: 0.4; }
-.rocker b { display: block; font-weight: 700; text-transform: uppercase; }
+.rocker b { font-weight: 700; text-transform: uppercase; }
 .rocker[aria-pressed="false"] b { font-weight: 400; opacity: 0.8; }
 .rocker[aria-pressed="true"] i::after { bottom: auto; top: 5px; opacity: 1; }
 
@@ -95,7 +100,8 @@ h1 span:nth-child(odd)::after { content: "\A"; white-space: pre; }
 /* cartons */
 .box { cursor: default; }
 .box.cuttable { cursor: crosshair; outline: none; }
-.box.cuttable:focus-visible .body { stroke: var(--ink); stroke-width: 4px; }
+.box.again { cursor: pointer; outline: none; }
+.box.cuttable:focus-visible .body, .box.again:focus-visible .body { stroke: var(--ink); stroke-width: 4px; }
 .tilt { transform-box: fill-box; transform-origin: 100% 100%; }
 .rocking .tilt { animation: rock 0.44s cubic-bezier(0.2, 0.8, 0.3, 1); }
 @keyframes rock { 0% { transform: rotate(0); } 28% { transform: rotate(4deg); } 62% { transform: rotate(-1.2deg); } 100% { transform: rotate(0); } }
@@ -104,7 +110,6 @@ h1 span:nth-child(odd)::after { content: "\A"; white-space: pre; }
 .label.pending { visibility: hidden; }
 .label { transform-box: fill-box; transform-origin: 50% 50%; }
 .guide { animation: guide 1.2s steps(2) infinite; }
-.fell .cut-tag, .fell .guide { visibility: hidden; }
 @keyframes guide { 50% { stroke-dashoffset: 9; } }
 .sticker circle, .sticker text { transform-box: fill-box; transform-origin: 50% 50%; }
 .sticker { animation: slap 0.22s cubic-bezier(0.3, 1.6, 0.6, 1) both; transform-box: fill-box; transform-origin: 50% 50%; }
@@ -187,11 +192,9 @@ h1 span:nth-child(odd)::after { content: "\A"; white-space: pre; }
   .slips { margin-top: 8px; max-width: none; gap: 6px; }
   .slip { font-size: 13px; padding: 6px 12px 8px; }
   .slip-links button { font-size: 13px; }
-  .rocker { font-size: 13px; }
   .doors-h { font-size: 15px; }
   .knife small { font-size: 13px; }
   .unrun { font-size: 14px; }
-  .switches { top: 20px; right: 20px; gap: 10px; }
   .counter { padding: 8px 14px 0; }
   .win .cap { font-size: 13px; line-height: 20px; height: 20px; }
   .wheels { gap: 3px; margin-bottom: 6px; }

@@ -1,4 +1,4 @@
-// Drives the cut by hand on a running page and photographs it before, during and after.
+// Watches the cut play by itself on a running page, then starts over, drives the cut by hand and photographs it before, during and after.
 // Usage: node scripts/drive.mjs [url] [out-prefix]
 import { chromium } from "playwright-core";
 const url = process.argv[2] ?? "http://localhost:5533/";
@@ -10,8 +10,13 @@ for (const [name, viewport, touch] of [["phone", { width: 390, height: 844 }, tr
   page.on("pageerror", (e) => console.log(`${name} page error: ${e.message}`));
   await page.goto(url);
   await page.waitForSelector('main[data-stage="ready"]', { timeout: 60000 });
-  await page.mouse.click(4, 4); // a hand on the page: the knife no longer cuts by itself
   const read = () => page.$$eval(".win", (w) => w.map((x) => x.dataset.value).join(" / "));
+  await page.waitForSelector(".line.red", { timeout: 20000 }); // the cut plays by itself, once
+  await page.waitForTimeout(1500);
+  console.log(`${name} by itself: ${await read()} | sign: ${await page.textContent(".says")}`);
+  await page.screenshot({ path: `${out}.${name}.0-by-itself.png` });
+  await page.click("#again"); // a hand on the page: from here the cut is the visitor's
+  await page.waitForSelector('main[data-stage="ready"]');
   await page.waitForTimeout(2600);
   console.log(`${name} before: ${await read()} | plate: ${await page.textContent(".plate")}`);
   await page.screenshot({ path: `${out}.${name}.1-before.png` });

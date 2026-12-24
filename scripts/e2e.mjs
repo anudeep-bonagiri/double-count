@@ -1,4 +1,5 @@
-// Opens the real page in headless Chrome and walks each sample by hand: the counter reads the real answer,
+// Opens the real page in headless Chrome. First the cut that plays by itself on load: both windows fill with real answers.
+// Then it walks each sample by hand: the counter reads the real answer,
 // one row is added (a cut on door 1), the counter moves and the sign says why, the switch runs the saved fix
 // and the second window holds the old answer. Reduced motion is on, so the scene stands still and works by tap.
 // Then a pasted query goes through the desk. No request other than GET is expected.
@@ -40,6 +41,16 @@ try {
   const ids = ["fan-out", "not-in-null", "between-end"];
   const want = { "fan-out": ["300", "400", "300"], "not-in-null": ["1", "0", "1"], "between-end": ["300", "400", "300"] };
   const sheet = { "fan-out": ["300.00", "400.00", "300.00"], "not-in-null": ["1", "0", "1"], "between-end": ["300.00", "400.00", "300.00"] };
+  // On load, with no click: the row goes in, the query and the saved fix rerun, and both windows show what came back.
+  await page.locator(".line.red").waitFor({ timeout: 60000 });
+  expect("on load, as written after the cut", await win("written"), "400");
+  expect("on load, fixed under it", await win("fixed"), "300");
+  expect("on load, sign", await page.locator(".line.red").textContent(), "Order 7 has 2 shipments, so its $100 was counted twice.");
+  await page.screenshot({ path: "shots/on-load.png", fullPage: true });
+  await page.click("#replay", { force: true });
+  await page.locator(".line.red").waitFor({ timeout: 60000 });
+  expect("after replay", `${await win("written")}/${await win("fixed")}`, "400/300");
+  await page.click("#again");
   for (const id of ids) {
     if (id !== "fan-out") await page.locator(".door").nth(ids.indexOf(id)).click();
     await page.waitForSelector(`main[data-stage="ready"] .work[data-check="${id}"]`, { timeout: 60000 });
@@ -52,6 +63,7 @@ try {
     await card.waitFor({ timeout: 60000 });
     await card.locator(".line.red").waitFor({ timeout: 60000 });
     expect(`${id} with one row added`, await win("written"), want[id][1]);
+    expect(`${id} fixed window, filled by the same run`, await win("fixed"), want[id][2]);
     console.log(`     sign: ${await card.locator(".line.red").textContent()}`);
     if (id === "fan-out") await page.screenshot({ path: "shots/red.png", fullPage: true });
     await card.locator(useClaude ? "button.link.fix-claude" : ".knife.fix-saved").click();
