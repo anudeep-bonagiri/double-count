@@ -12,6 +12,8 @@ const NAMES: Record<string, string> = {
 };
 const HEADS = ["as written", "plus one row", "the fix"];
 const MIN_LINES = 6;
+const SAVED = "Hand-written fix saved with this sample";
+const BEAT = 700; // the pause between column 2 and column 3 when the page plays the proof itself
 
 type Start = { foot: Answer; lines: Line[] | null };
 type Fix = { sql: string; source: string; result: FixResult; lines: Line[] | null };
@@ -76,6 +78,8 @@ export default function Home() {
   const [error, setError] = useState("");
   const [pencil, setPencil] = useState<{ x: number; y: number; up: boolean } | null>(null);
   const turn = useRef(0);
+  const fixing = useRef(-1); // the turn whose saved fix is already running
+  const auto = useRef(true); // play the whole proof once per sample, so the headline's numbers are on the sheet
   const sheet = useRef<HTMLDivElement>(null);
 
   const edited = query.trim() !== sample.query.trim();
@@ -91,24 +95,41 @@ export default function Home() {
   }
 
   // Column 1: the query as written, on the saved rows, run for real when the page opens.
+  // Then the page plays the sample's own proof: the real check fills column 2 and the saved fix fills column 3.
   useEffect(() => {
     if (edited) return;
     let live = true;
     setStart(null);
-    serial(async () => {
-      const run = await browserEngine();
-      const foot = await answerOn(run, sample.query, sample.tables);
-      const lines = await listLines(run, sample.lines, sample.tables);
-      return { foot, lines: footsTo(lines, foot) ? lines : null };
-    }).then(
-      (s) => { if (live) setStart(s); },
-      (e) => { if (live) setError(`DuckDB could not run this query: ${firstLine(e)}`); },
-    );
+    (async () => {
+      try {
+        const s = await serial(async () => {
+          const run = await browserEngine();
+          const foot = await answerOn(run, sample.query, sample.tables);
+          const lines = await listLines(run, sample.lines, sample.tables);
+          return { foot, lines: footsTo(lines, foot) ? lines : null };
+        });
+        if (!live) return;
+        setStart(s);
+      } catch (e) {
+        if (live) setError(`DuckDB could not run this query: ${firstLine(e)}`);
+        return;
+      }
+      if (!auto.current) return;
+      auto.current = false;
+      const res = await check();
+      const mine = turn.current;
+      const hit = res?.find((x) => x.check === sample.id && x.status === "broken");
+      if (!hit) return;
+      await new Promise((done) => setTimeout(done, BEAT));
+      if (live && mine === turn.current) await tryFix(hit, sample.fix, SAVED, true);
+    })();
     return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sample, edited]);
 
   function pick(id: typeof sampleId) {
     clear();
+    auto.current = id !== sampleId || edited;
     setSampleId(id);
     setQuery(samples.find((x) => x.id === id)!.query);
   }
@@ -146,6 +167,8 @@ export default function Home() {
       setResults(out.res);
       setAfterLines(out.listed);
       setActive((out.res.find((r) => r.status === "broken") ?? out.res[0]).check);
+      setBusy("");
+      return out.res;
     } catch (err) {
       if (mine === turn.current) setError(`DuckDB could not run this query: ${firstLine(err)}`);
     }
@@ -154,6 +177,10 @@ export default function Home() {
 
   async function tryFix(r: CheckResult, sql: string, source: string, saved: boolean) {
     const mine = turn.current;
+    if (saved) {
+      if (fixing.current === mine) return;
+      fixing.current = mine;
+    }
     const out = await serial(async () => {
       const run = await browserEngine();
       const result = await verifyFix(run, query, sql, sample.tables, r.breakingTables!);
@@ -208,7 +235,7 @@ export default function Home() {
   const listed = !!start?.lines && (!broken || !!c2) && (!fix || !!fix.lines);
   const note = broken ? notes[broken.check] : "";
 
-  // The pencil lies in the bottom margin. It stands on its point at the ring while the total is wrong.
+  // The pencil lies in the bottom margin with its point at the ring in the legend. It stands on its point at the ring while the total is wrong.
   useLayoutEffect(() => {
     const box = sheet.current;
     if (!box) return;
@@ -217,7 +244,7 @@ export default function Home() {
       const mark = stage === "broken" ? box.querySelector(".ringed") ?? box.querySelector(".after") : null;
       const at = (mark ?? box.querySelector(".pencil-rest"))?.getBoundingClientRect();
       if (!at) return;
-      setPencil(mark ? { x: at.right - b.left - 2, y: at.top - b.top + at.height * 0.72, up: true } : { x: at.left - b.left, y: at.top - b.top + at.height / 2, up: false });
+      setPencil(mark ? { x: at.right - b.left - 2, y: at.top - b.top + at.height * 0.72, up: true } : { x: at.right - b.left, y: at.top - b.top + at.height / 2, up: false });
     };
     place();
     const ro = new ResizeObserver(place);
@@ -230,10 +257,23 @@ export default function Home() {
       <header className="strip">
         <p className="title"><b>Double Count</b><span>checks the SQL an AI wrote</span></p>
         <h1>One more row and $300 becomes $400.</h1>
+        <p className="lede">
+          Paste the SQL an AI wrote for you. Double Count adds one row that should not change the answer, runs your
+          query before and after in your browser, and shows the line that was added twice.
+        </p>
       </header>
 
       <div className="ruled">
         <div className="page">
+          <nav className="samples" aria-label="Sample queries">
+            <span className="try">Try another bug:</span>
+            {samples.map((s) => (
+              <button key={s.id} className={s.id === sampleId ? "on" : ""} aria-pressed={s.id === sampleId} title={s.label} onClick={() => pick(s.id)}>
+                {s.link}
+              </button>
+            ))}
+          </nav>
+
           <section className="work" data-check={r?.check ?? sample.id} data-status={r?.status ?? "not-run"} aria-label="The worksheet">
             <div className="sheet-box" ref={sheet}>
               <table className="sheet">
@@ -273,7 +313,7 @@ export default function Home() {
                     <th className="no" />
                     <th scope="row" className="what">total</th>
                     <td className="m"><b className="before">{feet[0]}</b></td>
-                    <td className="m">{broken && <b className={`after bad${fix ? " settled" : ""}`}>{feet[1]}</b>}</td>
+                    <td className="m">{broken && <b className="after bad">{feet[1]}</b>}</td>
                     <td className="m">{fix && <b className="fixed good">{feet[2]}</b>}</td>
                   </tr>
                   <tr className="tie-row" aria-hidden="true">
@@ -290,15 +330,18 @@ export default function Home() {
               </table>
 
               <p className="legend">
-                <span><svg className="key" viewBox="0 0 22 14" aria-hidden="true"><ellipse cx="11" cy="7" rx="9.5" ry="5.5" /></svg> moved the total</span>
-                <span><svg className="key ink" viewBox="0 0 20 18" aria-hidden="true"><path d="M2 9 L8 16 L18 2" /></svg> totals agree</span>
                 <span className="pencil-rest" />
+                <span className={broken ? "" : "off"}>
+                  <svg className="key" viewBox="0 0 22 14" aria-hidden="true"><ellipse cx="11" cy="7" rx="9.5" ry="5.5" /></svg>
+                  moved the total
+                </span>
+                <span className={fix ? "" : "off"}><svg className="key ink" viewBox="0 0 20 18" aria-hidden="true"><path d="M2 9 L8 16 L18 2" /></svg> totals agree</span>
               </p>
 
               <svg
                 className={`pencil${pencil?.up ? " up" : ""}`}
                 viewBox="0 0 64 12" width="64" height="12" aria-hidden="true"
-                style={pencil ? { transform: `translate(${pencil.x}px, ${pencil.y - 6}px) rotate(${pencil.up ? 50 : 0}deg)` } : { visibility: "hidden" }}
+                style={pencil ? { transform: `translate(${pencil.x}px, ${pencil.y - 6}px) rotate(${pencil.up ? 50 : 180}deg)` } : { visibility: "hidden" }}
               >
                 <path className="lead" d="M0 6 L13 0.5 V11.5 Z" />
                 <path className="body" d="M13 0.5 H64 V11.5 H13 Z" />
@@ -307,7 +350,7 @@ export default function Home() {
 
             <div className="act">
               {stage === "broken" && canSave ? (
-                <button className="primary fix-saved" onClick={() => tryFix(broken!, sample.fix, "Hand-written fix saved with this sample", true)} disabled={!!busy}>
+                <button className="primary fix-saved" onClick={() => tryFix(broken!, sample.fix, SAVED, true)} disabled={!!busy}>
                   Run the fix
                 </button>
               ) : stage === "broken" ? (
@@ -315,10 +358,10 @@ export default function Home() {
                   Ask Claude for a fix
                 </button>
               ) : stage === "fixed" ? (
-                <button className="primary" id="again" onClick={clear}>Start again</button>
+                <button className="primary" id="again" onClick={clear}>Replay</button>
               ) : (
-                <button id="run" className="primary" onClick={check} disabled={!!busy || (stage === "waiting" && !edited)}>
-                  {edited || stage === "clean" ? "Run the three checks" : sample.action}
+                <button id="run" className="primary" onClick={() => check()} disabled={!!busy || (stage === "waiting" && !edited)}>
+                  {edited || stage === "clean" ? "Check your query" : sample.action}
                 </button>
               )}
             </div>
@@ -329,13 +372,13 @@ export default function Home() {
               ) : busy ? (
                 <p className="busy">{busy}</p>
               ) : stage === "waiting" ? (
-                <p className="busy">{edited ? "Edited. Run the three checks to fill column 1." : "DuckDB is starting in this browser."}</p>
+                <p className="busy">{edited ? "Edited. Check it to fill column 1." : "DuckDB is starting in this browser."}</p>
               ) : stage === "broken" ? (
                 <p className="line red">{broken!.sentence}</p>
               ) : stage === "fixed" ? (
                 <>
+                  <p className="line red">{broken!.sentence}</p>
                   <p className="line green">{fix!.result.reason}</p>
-                  <p className="was">Was: {broken!.sentence}</p>
                 </>
               ) : stage === "clean" ? (
                 <p className="line quiet">No check moved the answer. The three results are listed below.</p>
@@ -356,29 +399,21 @@ export default function Home() {
             </div>
           </section>
 
-          <div className="print">
-            <nav className="samples" aria-label="Sample queries">
-              {samples.map((s) => (
-                <button key={s.id} className={`link${s.id === sampleId ? " on" : ""}`} aria-pressed={s.id === sampleId} title={s.label} onClick={() => pick(s.id)}>
-                  {s.link}
-                </button>
-              ))}
-            </nav>
-            <p className="privacy">Rows stay in this browser. Only the query text and column names go to Claude, and only if you ask it for a fix.</p>
-            <p className="qline"><code>{query.split("\n")[0]}</code> <a href="#q">show query</a></p>
-          </div>
-
           <section className="paste" aria-label="The query and its tables">
-            <p className="lede">
-              Paste the SQL an AI wrote for you. Double Count adds one row that should not change the answer, runs your
-              query before and after in your browser, and shows the line that was added twice.
-            </p>
-            <label htmlFor="q">Query (DuckDB SQL)</label>
+            <label htmlFor="q">Paste your query here (DuckDB SQL)</label>
             <textarea
               id="q" value={query} spellCheck={false} autoCapitalize="off" autoCorrect="off"
+              placeholder="SELECT ..."
               onChange={(e) => edit(e.target.value)}
               style={{ height: `calc(var(--l) * ${Math.max(4, query.split("\n").length + 1)})` }}
             />
+            <button
+              id="check" className="second" disabled={!!busy || !query.trim()}
+              onClick={() => { check(); sheet.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }}
+            >
+              Check it
+            </button>
+            <p className="privacy">Rows stay in this browser. Only the query text and column names go to Claude, and only if you ask it for a fix.</p>
             <p className="label">{broken ? "Breaking table (one row added)" : "Starting table (sample rows saved with the page)"}</p>
             <div className="grids">
               {(broken ? broken.breakingTables! : sample.tables).map((t) => <Grid key={t.name} table={t} added={broken?.added} />)}

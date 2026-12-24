@@ -11,7 +11,20 @@
   --gutter: 12px;
   --no: 22px;
   --m: 66px;
+  --well: color-mix(in srgb, var(--paper) 50%, white);
   color-scheme: light;
+}
+/* The same sheet under a desk lamp that is off: dark green stock, pale ink, dimmer rules. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #111C16;
+    --ink: #CFE3CB;
+    --red: #FF6B7A;
+    --rule: color-mix(in srgb, var(--ink) 15%, var(--paper));
+    --soft: color-mix(in srgb, var(--ink) 74%, var(--paper));
+    --well: color-mix(in srgb, var(--paper) 60%, black);
+    color-scheme: dark;
+  }
 }
 * { box-sizing: border-box; }
 html { background: var(--paper); }
@@ -24,6 +37,7 @@ p, h1, ul, pre { margin: 0; }
 .title { display: flex; justify-content: space-between; gap: 12px; font: 500 12px/20px var(--mono); }
 .title b { font-weight: 700; }
 h1 { font: 700 33px/1.14 var(--mono); letter-spacing: -0.035em; text-wrap: balance; margin-top: 10px; max-width: 12.5em; }
+.lede { font-size: 15px; line-height: 23px; margin-top: 10px; max-width: 36em; }
 
 /* The ruled body. The lines are the paper's, so nothing below draws its own row borders. */
 .ruled {
@@ -49,7 +63,6 @@ h1 { font: 700 33px/1.14 var(--mono); letter-spacing: -0.035em; text-wrap: balan
 .foot b { font-weight: 700; }
 .foot .what { font-size: 12px; }
 .bad { color: var(--red); }
-.bad.settled { text-decoration: line-through; text-decoration-thickness: 1px; }
 
 .fig, .foot b { animation: ink-in 160ms ease-out both; animation-delay: calc(var(--i, 0) * 80ms); }
 @keyframes ink-in { from { opacity: 0; transform: translateY(-3px); } }
@@ -67,11 +80,12 @@ h1 { font: 700 33px/1.14 var(--mono); letter-spacing: -0.035em; text-wrap: balan
 @keyframes stretch { from { transform: scaleX(0); } }
 
 /* Bottom margin: the legend, and the pencil at rest. */
-.legend { display: flex; gap: 14px; align-items: center; height: var(--l); font-size: 12px; white-space: nowrap; padding-left: var(--no); }
-.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.legend { display: flex; gap: 14px; align-items: center; height: var(--l); font-size: 13px; white-space: nowrap; padding-left: 0; }
+.legend > span { display: inline-flex; align-items: center; gap: 5px; }
+.legend .off { visibility: hidden; }
 .key { width: 20px; height: 13px; flex: none; }
 .key ellipse { fill: none; stroke: var(--red); stroke-width: 1.6; }
-.pencil-rest { margin-left: auto; width: 64px; height: 12px; }
+.pencil-rest { width: 64px; height: 12px; flex: none; margin-right: -10px; }
 .pencil { position: absolute; left: 0; top: 0; transform-origin: 0 6px; transition: transform 320ms cubic-bezier(0.2, 0.7, 0.2, 1); pointer-events: none; }
 .pencil .body { fill: var(--red); }
 .pencil .lead { fill: var(--ink); }
@@ -86,30 +100,35 @@ button:disabled { cursor: default; }
 .primary:disabled { background: var(--soft); }
 .primary:focus-visible { outline-offset: 3px; }
 .link { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; line-height: var(--l); }
-.samples .link, .qline a, .more .link, .checks .link { padding-block: 7px; margin-block: -7px; }
+.more .link, .checks .link { padding-block: 8px; margin-block: -8px; }
 a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; }
-.link.on { font-weight: 600; text-decoration-thickness: 2px; }
 
-.says { min-height: calc(var(--l) * 3); padding-top: var(--l); }
+/* The other bugs to try: three real buttons, two ruled lines tall, right above the sheet. */
+.samples { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 8px; }
+.try { grid-column: 1 / -1; font: 500 13px/var(--l) var(--mono); }
+.samples button { height: calc(var(--l) * 2); padding: 0 6px; font: 500 13px/16px var(--mono); letter-spacing: -0.02em; text-wrap: balance; box-shadow: inset 0 0 0 1px var(--ink); background: var(--paper); transition: transform 120ms ease-out; }
+.samples button:active { transform: scale(0.97); }
+.samples button.on { background: var(--ink); color: var(--paper); font-weight: 700; }
+.second { display: block; width: 100%; height: calc(var(--l) * 2); margin-top: var(--l); font: 700 15px/1 var(--mono); box-shadow: inset 0 0 0 2px var(--ink); background: var(--paper); transition: transform 120ms ease-out; }
+.second:active { transform: scale(0.97); }
+.second:disabled { color: var(--soft); box-shadow: inset 0 0 0 1px var(--soft); }
+
+.says { padding-top: var(--l); }
 .line { font: 600 16px/var(--l) var(--sans); }
 .line.red { background: linear-gradient(var(--red), var(--red)) 0 0 / 3px 100% no-repeat; padding-left: 11px; }
-.line.quiet, .busy, .was, .note { font-weight: 400; font-size: 14px; }
+.line.quiet, .busy, .note { font-weight: 400; font-size: inherit; }
 .rewrite summary, .notes summary { cursor: pointer; }
 pre.sql, textarea { font: 500 13px/var(--l) var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 
-/* Small print along the foot */
-.print { font-size: 13px; }
-.samples { display: flex; flex-wrap: wrap; column-gap: 12px; }
-.qline { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
-.qline code { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.qline a { flex: none; }
-.qline code { font: 500 12px/var(--l) var(--mono); }
-
 /* The paste box and its tables, on the same lines */
 .paste { padding-top: var(--l); }
-.lede { max-width: 34em; }
-label, .label { display: block; font: 500 12px/var(--l) var(--mono); margin-top: var(--l); box-shadow: inset 0 -1px 0 var(--ink); }
-textarea { display: block; width: 100%; margin: 0; padding: 0 0 0 8px; border: 0; border-radius: 0; background: none; color: var(--ink); resize: none; box-shadow: inset 2px 0 0 var(--ink); }
+label { display: block; font: 700 13px/var(--l) var(--mono); }
+.label { display: block; font: 500 12px/var(--l) var(--mono); margin-top: var(--l); box-shadow: inset 0 -1px 0 var(--ink); }
+/* A box you can type in: lighter stock inside an ink outline, still a whole number of lines tall. */
+textarea { display: block; width: 100%; margin: 0; padding: 0 10px; border: 0; border-radius: 0; background: var(--well); color: var(--ink); caret-color: var(--ink); resize: none; box-shadow: inset 0 0 0 1px var(--ink); }
+textarea:focus-visible { outline-offset: 0; }
+textarea::placeholder { color: var(--soft); }
+.privacy { font-size: 13px; padding-top: var(--l); }
 .grids { display: flex; flex-wrap: wrap; column-gap: 28px; }
 .grid table { border-collapse: separate; border-spacing: 0; font: 500 13px/var(--l) var(--mono); }
 .grid caption { text-align: left; font-weight: 700; padding-top: var(--l); }
@@ -126,22 +145,31 @@ textarea { display: block; width: 100%; margin: 0; padding: 0 0 0 8px; border: 0
 @media (min-width: 900px) {
   :root { --gutter: 12px; --no: 28px; --m: 92px; }
   .strip { padding: 22px var(--gutter) 22px; }
+  body { font-size: 16px; }
   h1 { font-size: 56px; line-height: 1.08; max-width: none; margin-top: 12px; }
-  .page { grid-template-columns: minmax(0, 1fr) 468px; column-gap: 56px; grid-template-areas: "paste work" "print print" "rest rest"; align-items: start; }
+  .lede { font-size: 18px; line-height: 28px; margin-top: 16px; max-width: 42em; }
+  .page { grid-template-columns: minmax(0, 1fr) 468px; column-gap: 56px; grid-template-areas: "samples samples" "paste work" "rest rest"; align-items: start; }
+  .samples { grid-area: samples; display: flex; align-items: center; column-gap: 12px; padding-top: var(--l); }
+  .try { font-size: 16px; margin-right: 4px; }
+  .samples button { padding: 0 20px; font-size: 15px; letter-spacing: 0; }
   .work { grid-area: work; padding-top: 0; }
-  .paste { grid-area: paste; }
-  .print { grid-area: print; display: flex; flex-wrap: wrap; column-gap: 28px; padding-top: var(--l); }
+  .paste { grid-area: paste; padding-top: calc(var(--l) * 2); }
   .rest { grid-area: rest; }
-  .qline { display: none; }
-  .sheet { font-size: 14px; }
-  .sheet td.what { font-size: 13px; letter-spacing: 0; }
+  .sheet { font-size: 16px; }
+  .sheet td.what, .foot .what { font-size: 14px; letter-spacing: 0; }
+  .sheet .no { font-size: 13px; }
   .sheet .m { padding-right: 10px; }
-  .sheet thead th { font-size: 12px; letter-spacing: 0; }
-  .legend { font-size: 13px; }
+  .sheet thead th { font-size: 13px; letter-spacing: 0; }
+  .legend, .privacy { font-size: 14px; }
+  label { font-size: 14px; }
+  .label, .grid th, .added-note { font-size: 13px; }
+  pre.sql, textarea, .grid table { font-size: 15px; }
+  .second, .primary { font-size: 16px; }
 }
 
 @media (hover: hover) {
   .link:hover { text-decoration-thickness: 2px; }
+  .samples button:not(.on):hover, .second:not(:disabled):hover { box-shadow: inset 0 0 0 2px var(--ink); }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
