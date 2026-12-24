@@ -92,6 +92,18 @@ try {
   expect("pasted query, one row added", await win("written"), "400");
   expect("pasted query sign", await page.locator(".line.red").textContent(), "Order 7 has 2 shipments, so its $100 was counted twice.");
   expect("pasted query draws no cartons", String(await page.locator(".box").count()), "0");
+  // COUNT(*) over the same join: read as a count of orders, so the second shipment moves it.
+  await page.fill("#q", "SELECT COUNT(*) AS n FROM orders o JOIN shipments s ON s.order_id = o.id");
+  await page.click("#check");
+  await page.locator(".line.red").waitFor({ timeout: 60000 });
+  expect("COUNT(*) over the join, one row added", await win("written"), "3");
+  expect("COUNT(*) sign", await page.locator(".line.red").textContent(), "Order 7 has 2 shipments, so it was counted twice.");
+  // A query no check applies to must not read as a pass.
+  await page.fill("#q", "SELECT MAX(amount) FROM orders");
+  await page.click("#check");
+  await page.locator(".line.quiet").waitFor({ timeout: 60000 });
+  expect("no check applies", await page.locator(".line.quiet").textContent(), "None of the three checks applies to this query. See why at the desk below.");
+  expect("table names by the paste box", await page.locator("#tables").textContent(), "Tables here: orders(id, customer, amount), shipments(id, order_id, carrier)");
   await page.fill("#q", "SELEC nope");
   await page.click("#check");
   await page.locator("#error").waitFor({ timeout: 60000 });
