@@ -61,6 +61,26 @@ describe("fan-out", () => {
     expect(r.status).not.toBe("broken");
   });
 
+  test("COUNT(*) over the join is read as a count of the FROM table", async () => {
+    const s = sample("fan-out");
+    const q = "SELECT COUNT(*) AS n FROM orders o JOIN shipments s ON s.order_id = o.id";
+    const r = await checkFanOut(run, q, s.tables);
+    expect(r.status).toBe("broken");
+    expect(show(r.before!)).toBe("2");
+    expect(show(r.after!)).toBe("3");
+    expect(r.sentence).toBe("Order 7 has 2 shipments, so it was counted twice.");
+    const fix = await verifyFix(run, q, "SELECT COUNT(*) AS n FROM orders o WHERE EXISTS (SELECT 1 FROM shipments s WHERE s.order_id = o.id)", s.tables, r.breakingTables!);
+    expect(fix.holds).toBe(true);
+  });
+
+  test("COUNT(*) from the many side has nothing to add a row to", async () => {
+    const s = sample("fan-out");
+    const q = "SELECT COUNT(*) FROM shipments s JOIN orders o ON o.id = s.order_id";
+    const r = await checkFanOut(run, q, s.tables);
+    expect(r.status).toBe("not-applicable");
+    expect(r.sentence).toBe("Orders is joined on its own id, so no second row can be added there.");
+  });
+
   test("the fixed query passes the check", async () => {
     const s = sample("fan-out");
     const r = await checkFanOut(run, s.fix, s.tables);

@@ -161,21 +161,45 @@ export async function checkFanOut(run: Run, query: string, tables: Table[]): Pro
       if (a && b && a.table !== b.table) links.push([a, b]);
     }
   });
+  // COUNT(*) names no column. It is read as a count of the first table in its FROM.
+  walk(ast, (n) => {
+    if (n.type !== "SELECT_NODE") return;
+    let first = n.from_table as Node | undefined;
+    while (first?.type === "JOIN") first = first.left as Node | undefined;
+    const table = first?.type === "BASE_TABLE" ? shape.aliases.get(String(first.table_name).toLowerCase()) : undefined;
+    if (!table) return;
+    const scan = (x: unknown) => {
+      if (Array.isArray(x)) return x.forEach(scan);
+      if (!x || typeof x !== "object") return;
+      const f = x as Node;
+      if (f.type === "SELECT_NODE") return; // a subquery counts its own FROM
+      const fn = typeof f.function_name === "string" ? f.function_name.toLowerCase() : "";
+      const args = Array.isArray(f.children) ? (f.children as Node[]) : [];
+      const star = fn === "count_star" || (fn === "count" && !f.distinct && args.length > 0 && args.every((c) => c.class === "CONSTANT"));
+      if (f.class === "FUNCTION" && star) measures.push({ table, column: "*", fn: "count" });
+      else Object.values(f).forEach(scan);
+    };
+    scan([n.select_list, n.having, n.qualify, n.modifiers]);
+  });
   if (!measures.length)
-    return { check, status: "not-applicable", sentence: "The query has no SUM, COUNT or AVG over a named column." };
+    return { check, status: "not-applicable", sentence: "The query has no SUM, COUNT or AVG that can be tied to one table." };
 
   const measured = new Set(measures.map((m) => m.table));
   const others = shape.tables.filter((t) => !measured.has(t));
   if (!others.length)
     return { check, status: "not-applicable", sentence: "Every joined table feeds a total, so a new row is meant to move the answer." };
 
+  // A table joined on its own id is the one side of the join. A second row with
+  // the same id is not a change that can happen, so it is not tried.
+  const joinColsOf = (name: string) => links.flat().filter((r) => r.table === name).map((r) => r.column);
+  const tried = others.filter((name) => !joinColsOf(name).some((c) => c.toLowerCase() === "id"));
+  if (!tried.length)
+    return { check, status: "not-applicable", sentence: `${cap(others.join(" and "))} ${others.length === 1 ? "is" : "are"} joined on ${others.length === 1 ? "its" : "their"} own id, so no second row can be added there.` };
+
   const before = await answerOn(run, query, tables);
-  for (const name of others) {
+  for (const name of tried) {
     const t = tableOf(tables, name);
-    const joinCols = links.flat().filter((r) => r.table === name).map((r) => r.column);
-    // A table joined on its own id is the one side of the join. A second row with
-    // the same id is not a change that can happen, so it is not tried.
-    if (joinCols.some((c) => c.toLowerCase() === "id")) continue;
+    const joinCols = joinColsOf(name);
     for (const row of t.rows) {
       const added = newRowFrom(t, row, joinCols);
       const breakingTables = withRow(tables, name, added);
@@ -200,7 +224,7 @@ export async function checkFanOut(run: Run, query: string, tables: Table[]): Pro
       return { check, status: "broken", sentence, before, after, added: { table: name, row: added }, breakingTables };
     }
   }
-  return { check, status: "holds", before, sentence: `A second row was added to ${others.join(" and ")} for each key in turn. The answer stayed at ${show(before)}.` };
+  return { check, status: "holds", before, sentence: `A second row was added to ${tried.join(" and ")} for each key in turn. The answer stayed at ${show(before)}.` };
 }
 
 // Check 2: one NULL inside a NOT IN list.
