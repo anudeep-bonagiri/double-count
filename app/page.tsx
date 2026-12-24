@@ -262,7 +262,8 @@ export default function Home() {
     setBusy("");
   }
 
-  async function tryFix(r: CheckResult, sql: string, source: string, saved: boolean) {
+  /** Runs a fix where the query broke. Returns why it was turned down, or nothing if it is on show. */
+  async function tryFix(r: CheckResult, sql: string, source: string, saved: boolean): Promise<string | undefined> {
     const mine = turn.current;
     if (saved) {
       if (fixing.current === mine) return;
@@ -284,6 +285,7 @@ export default function Home() {
       setNotes((n) => ({ ...n, [r.check]: "" }));
     } else {
       setNotes((n) => ({ ...n, [r.check]: `${source} was rerun and not shown. ${out.result.reason}` }));
+      return out.result.reason;
     }
   }
 
@@ -293,14 +295,21 @@ export default function Home() {
       const layout = sample.tables
         .map((t) => `${t.name}(${t.columns.map((c) => `${c.name} ${c.type}`).join(", ")})`)
         .join("\n");
-      const res = await fetch("/api/rewrite", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ query, layout, check: r.check }),
-      });
-      const data = (await res.json()) as { sql?: string; model?: string; error?: string };
-      if (!res.ok || !data.sql) setNotes((n) => ({ ...n, [r.check]: data.error ?? "Claude did not answer." }));
-      else await tryFix(r, data.sql, `Claude's rewrite (${data.model})`, false);
+      // A rewrite that does not hold goes back once with the reason. The second answer is final.
+      let tried: string | undefined, why: string | undefined;
+      for (let go = 0; go < 2; go++) {
+        const res = await fetch("/api/rewrite", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ query: clean(query), layout, check: r.check, column: r.cell?.name, tried, why }),
+        });
+        const data = (await res.json()) as { sql?: string; model?: string; error?: string };
+        if (!res.ok || !data.sql) { setNotes((n) => ({ ...n, [r.check]: data.error ?? "Claude did not answer." })); break; }
+        why = await tryFix(r, data.sql, `Claude's rewrite (${data.model})`, false);
+        if (!why) break;
+        tried = data.sql;
+        if (go === 0) { setNotes((n) => ({ ...n, [r.check]: "" })); setBusy("that fix failed, asking again"); }
+      }
     } catch {
       setNotes((n) => ({ ...n, [r.check]: "Claude could not be asked just now." }));
     }

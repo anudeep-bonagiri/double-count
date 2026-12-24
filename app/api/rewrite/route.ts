@@ -23,9 +23,9 @@ export async function POST(req: Request) {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) return NextResponse.json({ error: "Claude could not be asked just now." }, { status: 503 });
 
-  const { query, layout, check } = (await req.json()) as { query: string; layout: string; check: string };
+  const { query, layout, check, column, tried, why } = (await req.json()) as { query: string; layout: string; check: string; column?: string; tried?: string; why?: string };
   if (typeof query !== "string" || typeof layout !== "string" || !query || !Object.hasOwn(HINTS, check)) return NextResponse.json({ error: "Bad request." }, { status: 400 });
-  if (query.length > MAX_CHARS || layout.length > MAX_CHARS) return NextResponse.json({ error: "That query is too long to send." }, { status: 413 });
+  if ([query, layout, column, tried, why].some((t) => t !== undefined && (typeof t !== "string" || t.length > MAX_CHARS))) return NextResponse.json({ error: "That query is too long to send." }, { status: 413 });
   if (overLimit(allowed, req)) return NextResponse.json({ error: "Too many rewrites from this network. Try again in ten minutes." }, { status: 429 });
 
   const prompt = `This DuckDB query has a bug. ${HINTS[check]}
@@ -36,12 +36,17 @@ ${layout}
 Query:
 ${query}
 
-Rewrite the query so the bug is gone. It must return the same columns, and the same answer whenever the bug does not show. Reply with the SQL only, no explanation and no code fence.`;
+Rewrite the query so the bug is gone. Keep the same columns, names and order, and the same answer whenever the bug does not show.${column ? ` The wrong column is ${column}. Every other column must keep giving what it gives now, so it may need its own subquery.` : ""} Do not use DISTINCT on an amount: two orders can cost the same. Write one SELECT statement for DuckDB, with no comments.${tried && why ? `\n\nThis rewrite was tried and failed:\n${tried}\nReason: ${why}` : ""}`;
 
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model: MODEL, max_tokens: 1024, messages: [{ role: "user", content: prompt }] }),
+    body: JSON.stringify({
+      model: MODEL,
+      max_tokens: 4096,
+      output_config: { format: { type: "json_schema", schema: { type: "object", properties: { sql: { type: "string", description: "the rewritten query, one SELECT statement" } }, required: ["sql"], additionalProperties: false } } },
+      messages: [{ role: "user", content: prompt }],
+    }),
   });
   if (!res.ok) {
     const why = res.status === 401 ? "the key was refused" : `status ${res.status}`;
@@ -49,6 +54,8 @@ Rewrite the query so the bug is gone. It must return the same columns, and the s
   }
   const data = (await res.json()) as { content?: { type: string; text?: string }[] };
   const text = (data.content ?? []).filter((b) => b.type === "text").map((b) => b.text).join("");
-  const sql = text.replace(/^\s*```(?:sql)?/i, "").replace(/```\s*$/, "").trim();
+  let sql = "";
+  try { sql = String((JSON.parse(text) as { sql?: unknown }).sql ?? "").trim(); } catch { /* an answer that is not the asked shape is treated as none */ }
+  if (!sql) return NextResponse.json({ error: "Claude did not send a query back. Try again." }, { status: 502 });
   return NextResponse.json({ sql, model: MODEL });
 }
