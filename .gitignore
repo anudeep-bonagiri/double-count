@@ -34,3 +34,5 @@ tsconfig.tsbuildinfo
 public/duckdb/
 data/
 AGENTS.md
+docs/inspo/
+docs/style.json

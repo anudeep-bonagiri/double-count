@@ -1,8 +1,11 @@
 // Asks Claude for a rewrite. Only the query text, the table layout and the name of
 // the failed check are sent. No rows. The page reruns whatever comes back.
 import { NextResponse } from "next/server";
+import { makeLimiter, overLimit } from "../../../lib/limit";
 
 const MODEL = "claude-sonnet-5-6";
+const MAX_CHARS = 8000;
+const allowed = makeLimiter(10);
 
 const HINTS: Record<string, string> = {
   "fan-out": "A join repeats rows of the table the total comes from, so the total is counted more than once.",
@@ -15,7 +18,9 @@ export async function POST(req: Request) {
   if (!key) return NextResponse.json({ error: "Claude is not connected. ANTHROPIC_API_KEY is not set on the server." }, { status: 503 });
 
   const { query, layout, check } = (await req.json()) as { query: string; layout: string; check: string };
-  if (!query || !HINTS[check]) return NextResponse.json({ error: "Bad request." }, { status: 400 });
+  if (typeof query !== "string" || typeof layout !== "string" || !query || !Object.hasOwn(HINTS, check)) return NextResponse.json({ error: "Bad request." }, { status: 400 });
+  if (query.length > MAX_CHARS || layout.length > MAX_CHARS) return NextResponse.json({ error: "That query is too long to send." }, { status: 413 });
+  if (overLimit(allowed, req)) return NextResponse.json({ error: "Too many rewrites from this network. Try again in ten minutes." }, { status: 429 });
 
   const prompt = `This DuckDB query has a bug. ${HINTS[check]}
 
