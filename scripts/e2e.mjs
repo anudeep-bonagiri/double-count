@@ -1,4 +1,5 @@
-// Opens the real page in headless Chrome and walks the demo: 300.00, one row, 400.00 in red, fix, 300.00 in ink.
+// Opens the real page in headless Chrome. First the page plays the demo itself: 300.00, 400.00 in red, 300.00 in ink.
+// Then the walk by hand: Replay, one row, 400.00 in red, fix, 300.00 in ink.
 // Usage: node scripts/e2e.mjs [--claude]   (--claude also asks Claude for the rewrite; needs the key)
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
@@ -32,8 +33,15 @@ try {
   const labels = { "fan-out": "second shipment", "not-in-null": "NULL in NOT IN", "between-end": "midnight on end date" };
   const want = { "fan-out": ["300.00", "400.00", "300.00"], "not-in-null": ["1", "0", "1"], "between-end": ["300.00", "400.00", "300.00"] };
   for (const id of Object.keys(labels)) {
-    await page.click(`text=${labels[id]}`);
-    await page.click("#run"); // waits until DuckDB has filled column 1 and the button is live
+    // The page plays each sample's proof by itself: on a cold load for the first, on a tap for the others.
+    if (id !== "fan-out") await page.click(`text=${labels[id]}`);
+    const played = page.locator(`[data-check="${id}"][data-status="broken"]`);
+    await played.locator(".fixed").waitFor({ timeout: 60000 });
+    expect(`${id} played by the page`, (await Promise.all([".before", ".after", ".fixed"].map((c) => played.locator(c).textContent()))).join(" "), want[id].join(" "));
+    if (id === "fan-out") await page.screenshot({ path: "shots/cold-load.png", fullPage: true });
+    // Then the same proof by hand: Replay, add the row, run the fix.
+    await page.click("#again");
+    await page.click("#run");
     const card = page.locator(`[data-check="${id}"][data-status="broken"]`);
     await card.waitFor({ timeout: 60000 });
     expect(`${id} status`, await card.getAttribute("data-status"), "broken");
