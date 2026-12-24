@@ -4,9 +4,9 @@ For analysts who let AI write SQL: the three-row table that proves your query co
 
 ## What runs today
 
-One page, laid out as a sheet from a green columnar pad. It opens on the first sample with column 1 already filled: the rows the query added, one per line, and their total, run in your browser.
-Tap "Add one shipment to order 7". Column 2 fills from the rerun, the line that moved the total is ringed in red, and one sentence says what happened. Tap "Run the fix" and column 3 fills from the rewritten query on the same table.
-There are three samples, or you can edit the query and press "Run the three checks". Each check adds one row that should not move the answer and reruns the query.
+One page, laid out as a sheet from a green columnar pad. It opens on the first sample and plays the proof by itself, in your browser. Column 1 lists the rows the query added, one per line, and their total. Column 2 is the rerun with one row added: the line that moved the total is ringed in red, and one sentence says what happened. Column 3 is the rewritten query on the same table.
+Tap "Replay" to do it by hand: "Add one shipment to order 7", then "Run the fix".
+There are three samples under "Try another bug". Or paste your own query in the box and press "Check it". It runs against the sample tables. Each check adds one row that should not move the answer and reruns the query.
 The lines are listed only for the three samples and their saved fixes, and only when they add up to the real answer. For an edited query or a rewrite from Claude the sheet shows the totals alone.
 
 | Check | The one row it adds | Sample result |
