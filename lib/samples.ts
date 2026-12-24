@@ -10,6 +10,8 @@ export type Sample = {
   label: string;
   link: string; // the sample's name in the row of links
   action: string; // what the first tap does, as the button says it
+  fixLabel: string; // what the knife switch does, as its plate says it
+  refuse: string; // said when a carton the check cannot cut is tapped
   what: string; // heading of the description column
   money: boolean; // print figures with two decimals
   query: string;
@@ -24,7 +26,9 @@ export const samples: Sample[] = [
     id: "fan-out",
     label: "Shipped revenue",
     link: "second shipment",
-    action: "Add one shipment to order 7",
+    action: "Split order 7 into two shipments",
+    fixLabel: "count orders, not boxes",
+    refuse: "only order 7 can be cut in this build",
     what: "what SUM added",
     money: true,
     lines: "SELECT 'order ' || o.id AS key, 'shipment ' || s.id AS detail, o.amount AS amount\nFROM orders o\nJOIN shipments s ON s.order_id = o.id\nORDER BY s.id",
@@ -47,8 +51,10 @@ export const samples: Sample[] = [
   {
     id: "not-in-null",
     label: "Customers with no order",
-    link: "NULL in NOT IN",
+    link: "blank label",
     action: "Add one order with no customer",
+    fixLabel: "match each customer, skip the blank",
+    refuse: "",
     what: "what COUNT counted",
     money: false,
     lines: "SELECT 'customer ' || id AS key, name AS detail, 1 AS amount\nFROM customers\nWHERE id NOT IN (SELECT customer_id FROM orders)\nORDER BY id",
@@ -71,8 +77,10 @@ export const samples: Sample[] = [
   {
     id: "between-end",
     label: "November revenue",
-    link: "midnight on end date",
+    link: "midnight",
     action: "Add one order at midnight",
+    fixLabel: "stop before midnight",
+    refuse: "",
     what: "what SUM added",
     money: true,
     lines: "SELECT 'order ' || id AS key, strftime(created_at, '%m-%d %H:%M') AS detail, amount AS amount\nFROM orders\nWHERE created_at BETWEEN '2026-11-01' AND '2026-12-01'\nORDER BY created_at",
