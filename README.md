@@ -4,8 +4,10 @@ For analysts who let AI write SQL: the three-row table that proves your query co
 
 ## What runs today
 
-One page. Pick one of three sample queries, or edit the query, and press "Run the three checks".
-Each check adds one row that should not move the answer, reruns the query in your browser, and shows the before and after numbers with the table that broke it.
+One page, laid out as a sheet from a green columnar pad. It opens on the first sample with column 1 already filled: the rows the query added, one per line, and their total, run in your browser.
+Tap "Add one shipment to order 7". Column 2 fills from the rerun, the line that moved the total is ringed in red, and one sentence says what happened. Tap "Run the fix" and column 3 fills from the rewritten query on the same table.
+There are three samples, or you can edit the query and press "Run the three checks". Each check adds one row that should not move the answer and reruns the query.
+The lines are listed only for the three samples and their saved fixes, and only when they add up to the real answer. For an edited query or a rewrite from Claude the sheet shows the totals alone.
 
 | Check | The one row it adds | Sample result |
 | --- | --- | --- |
@@ -40,10 +42,10 @@ Needs Node 22 or newer. The browser tests need Google Chrome.
 
 ```
 npm install
-npm test               # 11 tests of the three checks, on DuckDB WASM under Node
+npm test               # 15 tests of the three checks and the listed lines, on DuckDB WASM under Node
 npm run dev            # the page, at http://localhost:3000
 npm run spike          # DuckDB WASM in headless Chrome, the request list, and one Claude call
-node scripts/e2e.mjs   # walks the page in headless Chrome: 300, 400 in red, fix, 300 in green
+node scripts/e2e.mjs   # walks the page in headless Chrome: 300.00, 400.00 in red, fix, 300.00 in ink
 ```
 
 "Ask Claude for a fix" and the Claude part of the spike need `ANTHROPIC_API_KEY` in `.env.local`. Without it the page says Claude is not connected and the saved fixes still work.
