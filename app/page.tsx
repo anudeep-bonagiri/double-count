@@ -393,7 +393,13 @@ export default function Home() {
           }
           sign={
             error ? <p className="line" id="error">{error}</p>
-            : stage === "clean" ? <p className="line quiet">No check moved the answer. The three results are at the desk below.</p>
+            : stage === "clean" ? (
+              <p className="line quiet">
+                {results!.every((x) => x.status === "not-applicable")
+                  ? "None of the three checks applies to this query. See why at the desk below."
+                  : "No check moved the answer. The three results are at the desk below."}
+              </p>
+            )
             : broken ? (
               <>
                 <p className={`line red${broken.sentence.length > 62 ? " long" : ""}`}>{broken.sentence}</p>
