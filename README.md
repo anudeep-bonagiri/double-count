@@ -26,15 +26,27 @@ The "belt" and "sound" switches are above the paste box, with the time of the la
 
 Then a fix is rerun on the same breaking table. It is shown only if it gives the old answer on the starting table and stops moving on the breaking table. Then both are run again with every amount the same, which is what catches `SUM(DISTINCT amount)`: it looks right only while no two orders cost the same. The fix is either the hand-written one saved with each sample or a rewrite from Claude (claude-sonnet-5-6).
 
+## Your own tables
+
+"Use your own tables", under the paste box, opens a second desk (or open the page with `#own` at the end). Drop one to four CSV files, or paste one as text, and the same three checks run on your rows.
+
+- It reads quotes, commas inside fields, empty cells, headers with spaces, dates, and amounts like "$1,200.00". It says what it changed. The limits are 10 MB and 200,000 rows a file, and a run stops after 60 seconds.
+- It works out which column joins which table, which side has one row, and which row to add, and prints that in words. Where it had to guess, you can change the guess.
+- It raises an alarm only with two proofs from your own rows: the join repeats a row that the total adds up, and one more row moves that total. For a `NOT IN` it needs an empty cell that is really in your file.
+- It also shows the total with each row counted once, when it can work that out.
+- When it can't tell, it says "I can't check this one, because ..." and gives no verdict. That covers a `COUNT(*)` whose name points at no table, a price that may be meant once per sale, `SUM(DISTINCT ...)`, `UNION`, `COUNT(*) OVER (...)`, and a query that answers differently each time.
+
+[public/sample](public/sample) holds two small files to try, invoices and payments. The made-up invoice 103 was paid in three parts, so a plain join says the paid invoices come to 11,860.00. They come to 5,680.00.
+
 ## Where your data goes
 
 - The query runs in DuckDB WASM inside the browser tab. No table rows leave the page.
+- Your CSV files are read in the tab and never uploaded. Claude is not asked in that mode, so no row, column name or query is sent anywhere.
 - The engine and its JSON extension are served by this site, so the page asks no other host for anything. The extension files in `engine/` are DuckDB's own signed builds for v1.5.4 (MIT).
 - "Ask Claude for a rewrite" sends the query text, the column names and types, and the name of the failed check. It sends no rows.
 
 ## Not built yet
 
-- Drafting starting rows for your own table layout. Today an edited query runs against the sample tables.
 - The benchmark scoreboard. Only the first step is done: see below.
 
 ## Benchmark step done so far
@@ -50,10 +62,10 @@ Needs Node 22 or newer. The browser tests need Google Chrome.
 
 ```
 npm install
-npm test               # 45 tests of the three checks, 16 everyday queries and the listed lines, on DuckDB WASM under Node
+npm test               # 107 tests: the three checks, 16 everyday queries, your own tables and messy CSV files, on DuckDB WASM under Node
 npm run dev            # the page, at http://localhost:3000
 npm run spike          # DuckDB WASM in headless Chrome, the request list, and one Claude call
-node scripts/e2e.mjs   # walks the page in headless Chrome: 300, one row added, 400, fix, 300 beside it
+node scripts/e2e.mjs   # walks the page in headless Chrome: 300, one row added, 400, fix, 300 beside it, then your own tables
 node scripts/drive.mjs  # with the page running on port 5533: swipes the cut and saves pictures in shots/
 ```
 
@@ -71,17 +83,22 @@ python -I spike/bird.py <path to mini_dev> 500
 
 ## How the fan-out check decides
 
-It reads DuckDB's own parser output (`json_serialize_sql`) to find which table each SUM, COUNT or AVG comes from and which columns the join uses. Each column of the answer is judged on its own: adding a shipment should not move `SUM(o.amount)`, even when `COUNT(s.id)` beside it should. It then adds one row to a joined table and looks at the totals that do not come from it. If one moves, a row on the other side was counted again. A table joined on its own `id` column is treated as the one side and is not given a second row. COUNT(*) names no column, so it is read as a count of the first table in its FROM, unless its alias names another table (`COUNT(*) AS shipments`).
+It reads DuckDB's own parser output (`json_serialize_sql`) to find which table each SUM, COUNT or AVG comes from and which columns the join uses. Each column of the answer is judged on its own: adding a shipment should not move `SUM(o.amount)`, even when `COUNT(s.id)` beside it should. It then adds one row to a joined table and looks at the totals that do not come from it. If one moves, a row on the other side was counted again. A table joined on its own `id` column is treated as the one side and is not given a second row. COUNT(*) names no column, so it is read as a count of the first table in its FROM, unless its alias names another table (`COUNT(*) AS shipments`). A total inside `CASE` is read by what the `CASE` returns, and a window total (`SUM(...) OVER ()`) is compared line by line, so a longer list alone is not an alarm.
 
 ### How often is it wrong?
 
 The tests hold 16 ways people write this query. 10 count an order twice and 6 are right. The check catches all 10 and flags none of the 6. I wrote the 16 queries myself, and two of the 10 (a window total and a total inside `CASE`) were missed until I went back and taught it to read them, so this is not a measure of queries it has never seen.
 
+Asking a large AI "is this right?" does as well on these 16: claude-opus-5-5 caught all 10 with no false alarm, and the smaller claude-haiku-5-5 caught 9 with one (the run is in [spike/ask-ai.json](spike/ask-ai.json)). The difference is what you get back. The AI gives an opinion. Double Count runs the query and shows the row that proves it.
+
+On your own tables, the tests hold 12 wrong queries it catches, 20 right ones it leaves alone and 6 it declines to judge, on tables shaped nothing like the sample's. [test/random.test.ts](test/random.test.ts) then runs 32 right queries and 9 wrong ones over 60 small made-up shops: no alarm in 1,920 runs of a right query, and an alarm for each of the 324 wrong answers. I wrote those queries too.
+
 Where it is in the code:
 
 - [lib/checks.ts](lib/checks.ts): `parse` calls `json_serialize_sql`, `checkFanOut` picks the table and adds the row, and `verifyFix` reruns a rewrite on the starting table and the breaking table.
 - [app/api/rewrite/route.ts](app/api/rewrite/route.ts): the one call to Claude.
-- [test/checks.test.ts](test/checks.test.ts): the 22 tests. One of them feeds `verifyFix` a DISTINCT rewrite, and it is rejected because the sum still moves.
+- [lib/own.ts](lib/own.ts) and [lib/csv.ts](lib/csv.ts): the checks on your own tables, and the CSV reader.
+- [test/checks.test.ts](test/checks.test.ts): the tests of the three checks. One of them feeds `verifyFix` a DISTINCT rewrite, and it is rejected because the sum still moves.
 
 ## What it is made with
 
