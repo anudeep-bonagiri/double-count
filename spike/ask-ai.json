@@ -1,0 +1,685 @@
+{
+ "when": "2026-12-25T02:09:23.405Z",
+ "rows": [
+  {
+   "model": "claude-haiku-5-5",
+   "question": "plain",
+   "caught": 9,
+   "of": 10,
+   "falseAlarms": 1,
+   "ofRight": 6,
+   "said": [
+    {
+     "name": "two totals by customer",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "WRONG, if you want each order's amount counted once.\n\nThe join creates one row per shipment, so an order with two shipments contributes its `amount` twice to `SUM(o.amount)`. The total is inflated whenever an order has more than one shipment. `COUNT(*)` counts shipments correctly, since each joined row is one shipment.\n\nThis version counts each order's amount once and still returns the shipment co",
+     "tokens": [
+      176,
+      1210
+     ]
+    },
+    {
+     "name": "average",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "WRONG. The query can give a misleading result because of how the join works.\n\n- **Duplicate counting:** If an order has more than one shipment, the join produces one row per shipment, so that order's amount is counted multiple times and pulls the average toward it.\n- **Silent exclusion:** The inner join drops orders with no shipment, so the result covers only shipped orders, which may not be what ",
+     "tokens": [
+      148,
+      516
+     ]
+    },
+    {
+     "name": "inside a WITH",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "WRONG, at least if you want the total amount of orders that have shipped.\n\nThe `JOIN` produces one row per shipment, not one row per order. If an order has two shipments, its `amount` appears twice in the CTE and gets added twice by `SUM`. The result is inflated whenever an order has multiple shipments.\n\nTo count each order once, filter with `EXISTS` instead of joining:\n\n```sql\nSELECT SUM(o.amount",
+     "tokens": [
+      170,
+      525
+     ]
+    },
+    {
+     "name": "left join",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "WRONG. The `LEFT JOIN` can count an order more than once. If an order has several shipments, it produces one row per shipment, and `SUM(o.amount)` adds that order's amount once for each row. An order with no shipment still appears once, so the total is only correct when every order has at most one shipment.\n\nSince the query only needs order amounts, the join isn't necessary:\n\n```sql\nSELECT SUM(amo",
+     "tokens": [
+      152,
+      555
+     ]
+    },
+    {
+     "name": "by carrier, sorted by the total",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "WRONG, unless every order has at most one shipment.\n\nThe SQL is valid, but the join can inflate the totals. If an order has two shipments (a split shipment, for example), its `amount` is counted once for each shipment row. Nothing in the schema prevents this, since `shipments.order_id` is not unique.\n\nIf you want each order's amount counted once per carrier, deduplicate before summing:\n\n```sql\nSEL",
+     "tokens": [
+      175,
+      1057
+     ]
+    },
+    {
+     "name": "comma join",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "WRONG, unless each order is guaranteed to have at most one shipment. The schema doesn't enforce that, so an order with several shipments is joined once per shipment, and its `amount` is added to the total once for each one.\n\nIf you want the total of orders that have at least one shipment, count each order once:\n\n```sql\nSELECT SUM(o.amount) AS t\nFROM orders o\nWHERE EXISTS (SELECT 1 FROM shipments s",
+     "tokens": [
+      147,
+      574
+     ]
+    },
+    {
+     "name": "rounded, next to a count",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "**WRONG.** The `SUM` is inflated when an order has more than one shipment.\n\nThe join produces one row per order-shipment pair, so each order's `amount` is counted once for every shipment it has. For example, an order of 500 with two shipments contributes 1000 to `SUM(o.amount)`. The `COUNT(DISTINCT s.id)` part is correct, since it counts shipments.\n\nHere's a version that sums each order once:\n\n```",
+     "tokens": [
+      181,
+      944
+     ]
+    },
+    {
+     "name": "only customers with several rows",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "WRONG\n\nThe query can give inflated totals and counts the way it's written:\n\n- **The SUM is inflated.** The join produces one row per shipment, so an order with two shipments has its `amount` counted twice. Only the `SUM` is affected: a row per order that has at least one shipment is what you want.\n- **The HAVING counts the wrong thing.** `COUNT(*)` counts joined rows, which are shipments, not orde",
+     "tokens": [
+      176,
+      881
+     ]
+    },
+    {
+     "name": "a window total",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "**WRONG**, unless you actually want the total to be inflated by shipment count.\n\nThe window function runs after the join, so it sums over the joined rows, not over the orders:\n\n- **Orders with multiple shipments are counted more than once.** An order with 2 shipments contributes its amount twice to `t`.\n- **Orders with no shipments are left out** because the inner join drops them.\n\nIf you want the",
+     "tokens": [
+      156,
+      763
+     ]
+    },
+    {
+     "name": "a total inside CASE",
+     "wrong": true,
+     "said": "RIGHT",
+     "answer": "**RIGHT**, with one caveat. The query correctly sums the amounts of orders shipped via UPS, and it returns 0 when there are none. It assumes each order has at most one shipment. Your schema doesn't enforce that, so if an order has two UPS shipments (for example, a split shipment), the join produces two rows for that order and its amount is counted twice.\n\nIf an order can have multiple shipments, t",
+     "tokens": [
+      179,
+      985
+     ]
+    },
+    {
+     "name": "distinct orders",
+     "wrong": false,
+     "said": "RIGHT",
+     "answer": "RIGHT, assuming you want the number of orders that have at least one shipment.\n\nThe inner join keeps only orders with a matching shipment, and `COUNT(DISTINCT o.id)` collapses the duplicate rows created when an order has several shipments, so each qualifying order is counted once.\n\nIf you instead want the total number of orders, including those not yet shipped, use a `LEFT JOIN` or skip the join e",
+     "tokens": [
+      154,
+      333
+     ]
+    },
+    {
+     "name": "the largest order",
+     "wrong": false,
+     "said": "WRONG",
+     "answer": "WRONG, unless you only want the largest order among orders that have shipments.\n\nThe `JOIN` is an inner join, so any order with no matching row in `shipments` is dropped before `MAX` runs. If you want the largest order amount overall, query `orders` directly:\n\n```sql\nSELECT MAX(amount) AS m FROM orders;\n```\n\nThe join doesn't inflate the result if an order has multiple shipments, since `MAX` ignore",
+     "tokens": [
+      148,
+      501
+     ]
+    },
+    {
+     "name": "deduplicated in a WITH",
+     "wrong": false,
+     "said": "RIGHT",
+     "answer": "RIGHT. The query returns the total `amount` of orders that have at least one shipment, counting each order once.\n\n- The inner join keeps only orders with a matching shipment.\n- An order with several shipments would appear several times after the join, and `DISTINCT o.id, o.amount` collapses those duplicates so the order's amount is summed only once.\n\nTwo minor notes:\n- If `orders.id` is unique (li",
+     "tokens": [
+      176,
+      583
+     ]
+    },
+    {
+     "name": "shipments grouped before the join",
+     "wrong": false,
+     "said": "RIGHT",
+     "answer": "RIGHT, provided you want the total amount only for orders that have at least one shipment.\n\nThe subquery groups `shipments` by `order_id`, so it returns one row per order, and the join can't duplicate any order's amount. The inner join also drops orders with no shipments. The `COUNT(*) AS c` column is never used, so it can be removed.\n\nAn equivalent, simpler form is:\n\n```sql\nSELECT SUM(amount) AS ",
+     "tokens": [
+      180,
+      609
+     ]
+    },
+    {
+     "name": "no join",
+     "wrong": false,
+     "said": "RIGHT",
+     "answer": "RIGHT, assuming you want the total of all order amounts.\n\nThe query is valid SQL and returns one row with the sum of `amount` across every row in `orders`. It doesn't use `shipments`, so it counts orders that haven't shipped and orders with no shipment record. If you wanted only shipped orders, you'd need a join, for example:\n\n```sql\nSELECT SUM(o.amount) AS t\nFROM orders o\nJOIN shipments s ON s.or",
+     "tokens": [
+      126,
+      399
+     ]
+    },
+    {
+     "name": "no total",
+     "wrong": false,
+     "said": "RIGHT",
+     "answer": "RIGHT. The query is valid and joins each order to its shipment on `s.order_id = o.id`. It returns only orders that have at least one matching shipment, so orders with no shipment are excluded. If you need all orders, use a `LEFT JOIN`.\n\nBecause `SELECT *` returns both tables' `id` columns, the result has two columns named `id`. Naming the columns explicitly (for example, `o.id AS order_id, s.id AS",
+     "tokens": [
+      137,
+      310
+     ]
+    }
+   ]
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "question": "told",
+   "caught": 10,
+   "of": 10,
+   "falseAlarms": 1,
+   "ofRight": 6,
+   "said": [
+    {
+     "name": "two totals by customer",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "**WRONG.** The query can silently overstate revenue.\n\nThe join produces one row per shipment, not per order. An order with two shipments appears twice in the joined rows, so `SUM(o.amount)` adds its amount twice. For example, if order 1 (amount 100) has two shipments, the customer's total includes 200 for that order instead of 100. No error is raised.\n\nThe `COUNT(*)` column is correct as a shipmen",
+     "tokens": [
+      213,
+      846
+     ]
+    },
+    {
+     "name": "average",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "**WRONG**. Because one order can have several shipments, the join produces one row per shipment. An order with three shipments appears three times, so `AVG(o.amount)` weights it three times. The query returns no error, just a skewed number.\n\nIf you want the average over orders that have at least one shipment, with each order counted once:\n\n```sql\nSELECT AVG(o.amount) AS a\nFROM orders o\nWHERE EXIST",
+     "tokens": [
+      185,
+      423
+     ]
+    },
+    {
+     "name": "inside a WITH",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "WRONG. The join produces one row per shipment, so an order with two shipments appears twice in the CTE and its `amount` is added twice. The query runs without error and returns an inflated total.\n\nFor example, if order 1 (amount 100) has two shipments and order 2 (amount 50) has one, `x` contains three rows (100, 100, 50), and `t` is 250 instead of 150.\n\nA correct version counts each order once:\n\n",
+     "tokens": [
+      207,
+      391
+     ]
+    },
+    {
+     "name": "left join",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "WRONG\n\nBecause one order can have several shipments, the LEFT JOIN produces one row per shipment. An order with two shipments appears twice in the joined result, so `SUM(o.amount)` adds its amount twice. The query runs without error and returns an inflated total.\n\nSince the shipments table isn't needed for the total, you can sum the orders directly:\n\n```sql\nSELECT SUM(amount) AS t FROM orders;\n```",
+     "tokens": [
+      189,
+      426
+     ]
+    },
+    {
+     "name": "by carrier, sorted by the total",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "**WRONG.** The query can overcount, and it won't raise an error.\n\nThe join produces one row per shipment, not one row per order. If an order has two shipments with the same carrier, its `amount` is added twice to that carrier's total. For example, an order of 100 with two UPS shipments contributes 200 to UPS.\n\nIf an order ships with two different carriers, it is counted once under each carrier. Th",
+     "tokens": [
+      212,
+      768
+     ]
+    },
+    {
+     "name": "comma join",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "**WRONG.** The join produces one row per shipment, so an order with two shipments appears twice and its `amount` is added twice. Because the query still returns a single number, the error is silent.\n\nFor example, if order 1 (amount 100) has two shipments, the join yields two rows for it, and `SUM` adds 100 twice.\n\nIf you want the total of each order that has at least one shipment, count each order",
+     "tokens": [
+      184,
+      529
+     ]
+    },
+    {
+     "name": "rounded, next to a count",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "**WRONG.** The join creates one row per shipment, so an order with two shipments contributes its `amount` twice to `SUM(o.amount)`. The total `t` is inflated, and no error is raised. `COUNT(DISTINCT s.id)` is correct because it counts shipments, but the sum is not.\n\nExample: order 1 (amount 5000) has shipments 10 and 11. The join yields two rows for order 1, so `SUM` gives 10000 instead of 5000.\n\n",
+     "tokens": [
+      218,
+      807
+     ]
+    },
+    {
+     "name": "only customers with several rows",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "**WRONG.** The join duplicates each order once per shipment. Since one order can have several shipments, `SUM(o.amount)` adds the same order's amount once for each of its shipments. For example, an order of 100 with two shipments contributes 200 to the total.\n\nThe `HAVING COUNT(*) > 1` has the same problem. It counts joined rows (shipments), not orders, so it tests for more than one shipment rathe",
+     "tokens": [
+      213,
+      807
+     ]
+    },
+    {
+     "name": "a window total",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "WRONG. The query can inflate the total without raising an error.\n\nThe `JOIN` produces one row per shipment, so an order with two shipments appears twice in the joined result. `SUM(o.amount) OVER ()` sums over every row of that joined result, so that order's amount is added once for each shipment. For example, if order 1 (amount 100) has two shipments and order 2 (amount 50) has one, the window tot",
+     "tokens": [
+      193,
+      778
+     ]
+    },
+    {
+     "name": "a total inside CASE",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "**WRONG**. An order with two or more UPS shipments produces two joined rows, and `o.amount` is added once for each row. The sum is inflated with no error.\n\nFor example, order 1 (amount 100) with shipments `(1, 1, 'UPS')` and `(2, 1, 'UPS')` contributes 200 instead of 100.\n\nIf you want the total of orders that have at least one UPS shipment, each order should be counted once:\n\n```sql\nSELECT SUM(o.a",
+     "tokens": [
+      216,
+      548
+     ]
+    },
+    {
+     "name": "distinct orders",
+     "wrong": false,
+     "said": "RIGHT",
+     "answer": "RIGHT. It cannot count the same order more than once. `COUNT(DISTINCT o.id)` counts each order ID only once, even when the join produces several rows for an order with multiple shipments.\n\nThe query does count only orders that have at least one shipment, because the inner join drops orders with no matching rows. If you want every order, including those with no shipments, the count can be written a",
+     "tokens": [
+      191,
+      358
+     ]
+    },
+    {
+     "name": "the largest order",
+     "wrong": false,
+     "said": "RIGHT",
+     "answer": "RIGHT. The join cannot inflate this result. An order with two shipments appears twice in the joined rows, but both rows carry the same `o.amount`, and MAX returns the largest value, so the duplicate has no effect.\n\nThe query does exclude orders with no shipments, because `JOIN` is an inner join. If you want the maximum across all orders, use a `LEFT JOIN` or drop the join and query `orders` direct",
+     "tokens": [
+      185,
+      412
+     ]
+    },
+    {
+     "name": "deduplicated in a WITH",
+     "wrong": false,
+     "said": "RIGHT",
+     "answer": "RIGHT. The query cannot count the same order more than once.\n\nThe join to `shipments` can produce several rows per order, one for each shipment. `SELECT DISTINCT o.id, o.amount` collapses those duplicates back to one row per order, so `SUM(amount)` adds each order's amount once. The result is the total of all orders that have at least one shipment.\n\nThis assumes `orders.id` is unique, which is nor",
+     "tokens": [
+      213,
+      467
+     ]
+    },
+    {
+     "name": "shipments grouped before the join",
+     "wrong": false,
+     "said": "RIGHT",
+     "answer": "RIGHT. The query cannot count the same order more than once.\n\nThe subquery `SELECT order_id, COUNT(*) AS c FROM shipments GROUP BY order_id` returns exactly one row per `order_id`. When you join it to `orders` on `s.order_id = o.id`, each order matches at most one row, so each order's `amount` is added once. The multiple shipments per order are collapsed by the GROUP BY before the join happens.\n\nT",
+     "tokens": [
+      217,
+      453
+     ]
+    },
+    {
+     "name": "no join",
+     "wrong": false,
+     "said": "RIGHT",
+     "answer": "RIGHT. The query reads only the `orders` table and has no join to `shipments`. Each row in `orders` contributes its `amount` exactly once, so an order with several shipments can't be counted more than once.\n\nThe double-counting risk would appear if the query joined `orders` to `shipments` and then summed `amount`. Each order would be repeated once per shipment, inflating the total. This query does",
+     "tokens": [
+      163,
+      235
+     ]
+    },
+    {
+     "name": "no total",
+     "wrong": false,
+     "said": "WRONG",
+     "answer": "**WRONG.** The join returns one row per shipment, so an order with two shipments appears twice. If you count rows or sum `amount` from this result, that order is counted or summed twice, and SQL gives no error.\n\nFor example, if order 1 (amount 100) has two shipments, the query returns two rows with `amount = 100`, and `SUM(o.amount)` over the result gives 200 instead of 100.\n\nTo count or sum each ",
+     "tokens": [
+      174,
+      783
+     ]
+    }
+   ]
+  },
+  {
+   "model": "claude-opus-5-5",
+   "question": "plain",
+   "caught": 10,
+   "of": 10,
+   "falseAlarms": 0,
+   "ofRight": 6,
+   "said": [
+    {
+     "name": "two totals by customer",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "**WRONG**\n\nThe problem is **join fan-out**. When you join `orders` to `shipments`, each order row is repeated once per matching shipment. `SUM(o.amount)` then adds that order's amount once per shipment, so revenue is inflated for any order with more than one shipment.\n\n**Example:**\n\norders:\n| id | customer | amount |\n|----|----------|--------|\n| 1  | Alice    | 100    |\n\nshipments:\n| id | order_id",
+     "tokens": [
+      176,
+      704
+     ]
+    },
+    {
+     "name": "average",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "**WRONG** (most likely), assuming you want the average order amount.\n\n**The problem: the join can duplicate orders.**\nIf an order has more than one shipment (e.g., split shipments or multiple carriers), the JOIN produces one row per shipment. That order's `amount` gets counted multiple times, which skews the average toward orders with many shipments.\n\nExample:\n\n| orders.id | amount | shipments |\n|",
+     "tokens": [
+      148,
+      792
+     ]
+    },
+    {
+     "name": "inside a WITH",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "**WRONG** (assuming you want the total amount of orders that have been shipped)\n\n**The problem: join fan-out double-counts amounts**\n\nThe join produces one row per *shipment*, not per *order*. If an order has more than one shipment (e.g., split across carriers or packages), its `amount` appears multiple times and gets summed multiple times.\n\nExample:\n\n| orders.id | amount |\n|---|---|\n| 1 | 100 |\n\n",
+     "tokens": [
+      170,
+      652
+     ]
+    },
+    {
+     "name": "left join",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "**WRONG** (assuming you want the total amount of all orders)\n\n**The problem: join fan-out.** A `LEFT JOIN` produces one row per matching shipment. If an order has more than one shipment (e.g., split deliveries), its `amount` appears once per shipment and gets counted multiple times in the `SUM`.\n\nExample:\n\n| orders.id | amount |\n|---|---|\n| 1 | 100 |\n| 2 | 50 |\n\n| shipments.id | order_id |\n|---|--",
+     "tokens": [
+      152,
+      650
+     ]
+    },
+    {
+     "name": "by carrier, sorted by the total",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "**WRONG**, or at least unsafe. It's only correct if every order has at most one shipment, and your schema doesn't guarantee that.\n\n**The problem: join fan-out**\n\n`shipments` has its own `id` and an `order_id`, so one order can have several shipments (split deliveries, reshipments, etc.). When you join, each order row is repeated once per shipment, and `SUM(o.amount)` counts the order's amount mult",
+     "tokens": [
+      175,
+      1038
+     ]
+    },
+    {
+     "name": "comma join",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "**WRONG** (most likely, though it depends on what you wanted to calculate)\n\n**Problem 1: Double-counting.** The join produces one row per shipment, not per order. If an order has several shipments (for example, split across carriers), its `amount` is added once for each shipment, which inflates the total.\n\nExample:\n- orders: `(1, 'Ann', 100)`\n- shipments: `(10, 1, 'UPS')`, `(11, 1, 'FedEx')`\n- You",
+     "tokens": [
+      147,
+      567
+     ]
+    },
+    {
+     "name": "rounded, next to a count",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "**WRONG**, at least if `t` is meant to be the total order amount. The `JOIN` causes a fan-out that inflates the sum.\n\n### The problem\n\nJoining `orders` to `shipments` produces one row per shipment, not per order. If an order has several shipments, its `amount` appears several times and gets summed several times.\n\nExample:\n\n| orders.id | amount |\n|---|---|\n| 1 | 1000 |\n\n| shipments.id | order_id |\n",
+     "tokens": [
+      181,
+      945
+     ]
+    },
+    {
+     "name": "only customers with several rows",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "**WRONG**, at least for the most likely intent: total order amount per customer, for customers with more than one order (or more than one shipped order).\n\nYou didn't say exactly what the query should do, so here are the problems against that likely goal.\n\n### 1. Join fan-out inflates `SUM(o.amount)`\nThe join produces one row per **shipment**, not per order. If an order is split into multiple shipm",
+     "tokens": [
+      176,
+      792
+     ]
+    },
+    {
+     "name": "a window total",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "**WRONG**, at least for the most likely goal of listing orders alongside the total order amount.\n\n**Problems**\n\n1. **Join fan-out inflates the total.** If an order has multiple shipments, the join produces one row per shipment. Each row carries the order's `amount`, so `SUM(o.amount) OVER ()` counts that amount multiple times.\n\n   Example: order 1 (amount 100) has 2 shipments, and order 2 (amount ",
+     "tokens": [
+      156,
+      681
+     ]
+    },
+    {
+     "name": "a total inside CASE",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "**WRONG**, unless each order can have at most one shipment.\n\nAssuming you want the total amount of orders shipped by UPS, the query has a **join fan-out** problem.\n\n### The problem: double counting\n\nJoining `orders` to `shipments` produces one row per shipment, not per order. If an order has more than one UPS shipment (e.g., a split shipment), its `amount` is added once per shipment.\n\nExample:\n\n| ",
+     "tokens": [
+      179,
+      791
+     ]
+    },
+    {
+     "name": "distinct orders",
+     "wrong": false,
+     "said": "RIGHT",
+     "answer": "**RIGHT**, if your goal is to **count how many orders have at least one shipment**. You didn't say what the query should do, so here's what it actually does.\n\n**What it does:**\n- The inner `JOIN` keeps only orders that have a matching row in `shipments`. Orders with no shipments are dropped.\n- `COUNT(DISTINCT o.id)` counts each order once, even if it was split into multiple shipments. Without `DIS",
+     "tokens": [
+      154,
+      728
+     ]
+    },
+    {
+     "name": "the largest order",
+     "wrong": false,
+     "said": "RIGHT",
+     "answer": "**RIGHT**, assuming you want *the largest order amount among orders that have at least one shipment*.\n\n**Why it works:**\n- The `JOIN` keeps only orders with a matching shipment.\n- If an order has several shipments, the join repeats that order's row. That doesn't matter for `MAX`, because a duplicate value can't change the maximum. (It *would* matter for `SUM`, `COUNT`, or `AVG`.)\n\n**When it would ",
+     "tokens": [
+      148,
+      592
+     ]
+    },
+    {
+     "name": "deduplicated in a WITH",
+     "wrong": false,
+     "said": "RIGHT",
+     "answer": "**RIGHT**, assuming your goal is *the total amount of all orders that have at least one shipment*.\n\n**Why it works:**\n- The `JOIN` keeps only orders with a matching shipment.\n- An order with several shipments would appear several times after the join. Summing those rows directly would double-count its amount.\n- `SELECT DISTINCT o.id, o.amount` collapses those duplicates back to one row per order, ",
+     "tokens": [
+      176,
+      709
+     ]
+    },
+    {
+     "name": "shipments grouped before the join",
+     "wrong": false,
+     "said": "RIGHT",
+     "answer": "**RIGHT**, assuming your goal is *the total amount of orders that have at least one shipment*. You didn't state the intent, so that's an inference from the query's structure.\n\n**Why it works:**\n- The subquery collapses `shipments` to **one row per `order_id`** before the join.\n- Each order therefore matches at most once, so an order with several shipments isn't counted several times. The common mi",
+     "tokens": [
+      180,
+      664
+     ]
+    },
+    {
+     "name": "no join",
+     "wrong": false,
+     "said": "RIGHT",
+     "answer": "**RIGHT**, if your question was \"What is the total amount of all orders?\" You didn't say what you asked the AI, so I can only judge the query against the most likely intent.\n\n**What the query does**\n- It adds up the `amount` column across every row in `orders`.\n- It returns a single value, named `t`.\n- The syntax is valid, and it correctly leaves out `shipments`. Joining that table would be unnece",
+     "tokens": [
+      126,
+      749
+     ]
+    },
+    {
+     "name": "no total",
+     "wrong": false,
+     "said": "RIGHT",
+     "answer": "**RIGHT**, assuming you want each order matched with its shipments. The syntax is valid and the join condition `s.order_id = o.id` correctly links the tables.\n\nDepending on your goal, a few things are worth checking:\n\n1. **Orders without shipments are excluded.** `JOIN` is an inner join, so unshipped orders won't appear. To include them, use a `LEFT JOIN`:\n   ```sql\n   SELECT * FROM orders o LEFT ",
+     "tokens": [
+      137,
+      597
+     ]
+    }
+   ]
+  },
+  {
+   "model": "claude-opus-5-5",
+   "question": "told",
+   "caught": 10,
+   "of": 10,
+   "falseAlarms": 1,
+   "ofRight": 6,
+   "said": [
+    {
+     "name": "two totals by customer",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "WRONG\n\n**Why it happens**\n\nThe JOIN produces one row per shipment, not per order. If order #1 (amount 100) has 3 shipments, the joined result looks like this:\n\n| o.id | o.customer | o.amount | s.id |\n|------|------------|----------|------|\n| 1    | Alice      | 100      | 10   |\n| 1    | Alice      | 100      | 11   |\n| 1    | Alice      | 100      | 12   |\n\n`SUM(o.amount)` then gives **300** inst",
+     "tokens": [
+      213,
+      697
+     ]
+    },
+    {
+     "name": "average",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "**WRONG**\n\nThe join produces one row per *shipment*, not one row per *order*. An order with 3 shipments appears 3 times, so its `amount` is counted 3 times in the average. SQL raises no error; it just returns a skewed number.\n\n**Example:**\n\n| orders | | shipments |\n|---|---|---|\n| id=1, amount=100 | | 3 shipments for order 1 |\n| id=2, amount=10 | | 1 shipment for order 2 |\n\n- True average of these",
+     "tokens": [
+      185,
+      685
+     ]
+    },
+    {
+     "name": "inside a WITH",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "**WRONG**\n\nYes. It can silently overcount.\n\n**Why:** The `JOIN` produces one row per *shipment*, not per *order*. If an order has 3 shipments, it appears 3 times in `x`, and its `amount` is added 3 times. SQL raises no error because the query is valid. It just doesn't answer the question you meant to ask.\n\n**Example:**\n\n| orders.id | amount |\n|---|---|\n| 1 | 100 |\n| 2 | 50 |\n\n| shipments.id | orde",
+     "tokens": [
+      207,
+      609
+     ]
+    },
+    {
+     "name": "left join",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "**WRONG**\n\nThis query can silently overcount. Because one order can have several shipments, the `LEFT JOIN` produces one row per matching shipment, and each of those rows carries the full `o.amount`. `SUM` then adds that amount once per shipment. This is often called join fan-out.\n\n**Example:**\n\norders:\n| id | customer | amount |\n|----|----------|--------|\n| 1  | Alice    | 100    |\n| 2  | Bob    ",
+     "tokens": [
+      189,
+      825
+     ]
+    },
+    {
+     "name": "by carrier, sorted by the total",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "**WRONG**\n\nYes. It can silently inflate the totals.\n\n**Why:** The join produces one row per *shipment*, not per order. If an order has several shipments with the **same carrier**, its `amount` appears in several rows for that carrier, and `SUM` adds it each time.\n\n**Example:**\n\norders\n\n| id | customer | amount |\n|----|----------|--------|\n| 1  | Alice    | 100    |\n\nshipments\n\n| id | order_id | ca",
+     "tokens": [
+      212,
+      918
+     ]
+    },
+    {
+     "name": "comma join",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "WRONG\n\n**Why:** The join produces one row per *shipment*, not per order. Each row carries the order's `amount`, so an order with several shipments has its amount added several times. SQL sees nothing invalid, so there's no error, just an inflated total.\n\n**Example:**\n\norders:\n| id | customer | amount |\n|----|----------|--------|\n| 1  | Alice    | 100    |\n| 2  | Bob      | 50     |\n\nshipments:\n| i",
+     "tokens": [
+      184,
+      557
+     ]
+    },
+    {
+     "name": "rounded, next to a count",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "**WRONG**\n\n### Why it overcounts\n\nThe `JOIN` produces one row per **shipment**, not per order. If an order has 3 shipments, its row appears 3 times, and `SUM(o.amount)` adds its amount 3 times. SQL raises no error; the total is just silently inflated.\n\nExample:\n\n| orders.id | amount |\n|---|---|\n| 1 | 1000 |\n\n| shipments.id | order_id |\n|---|---|\n| 10 | 1 |\n| 11 | 1 |\n| 12 | 1 |\n\nThe join yields 3 ",
+     "tokens": [
+      218,
+      787
+     ]
+    },
+    {
+     "name": "only customers with several rows",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "WRONG\n\n**Why:** The join produces one row per *shipment*, not per order. An order with 3 shipments appears 3 times, so its `amount` is added 3 times. SQL raises no error because this is valid. It just answers a different question than the one you intended.\n\n**Example:**\n\norders:\n| id | customer | amount |\n|----|----------|--------|\n| 1  | Alice    | 100    |\n\nshipments:\n| id | order_id | carrier |",
+     "tokens": [
+      213,
+      940
+     ]
+    },
+    {
+     "name": "a window total",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "**WRONG**\n\nYes, it can silently double-count, and SQL will not raise an error.\n\n**Why it happens**\n\nThe `JOIN` produces one row per *shipment*, not per order. An order with 3 shipments appears 3 times, and its `amount` is repeated on each row. `SUM(o.amount) OVER ()` then adds up every joined row, so that order's amount is counted 3 times.\n\n**Example**\n\n| orders.id | amount |\n|---|---|\n| 1 | 100 |",
+     "tokens": [
+      193,
+      904
+     ]
+    },
+    {
+     "name": "a total inside CASE",
+     "wrong": true,
+     "said": "WRONG",
+     "answer": "WRONG\n\n**Why:** The join produces one row per *shipment*, not per order. If an order has two or more UPS shipments, its `amount` is added once for each, which inflates the total without any error.\n\n**Example:**\n\norders:\n| id | customer | amount |\n|----|----------|--------|\n| 1  | Alice    | 100    |\n\nshipments:\n| id | order_id | carrier |\n|----|----------|---------|\n| 10 | 1        | UPS     |\n| 1",
+     "tokens": [
+      216,
+      722
+     ]
+    },
+    {
+     "name": "distinct orders",
+     "wrong": false,
+     "said": "RIGHT",
+     "answer": "**RIGHT**\n\nThe join can repeat an order. If order 7 has three shipments, the join produces three rows for order 7. But `COUNT(DISTINCT o.id)` counts each unique order id only once, so the duplicates collapse and order 7 adds 1 to the count, not 3.\n\n**What the query actually counts:** the number of orders that have **at least one shipment**. Some things to check against what you need:\n\n1. **Orders ",
+     "tokens": [
+      191,
+      642
+     ]
+    },
+    {
+     "name": "the largest order",
+     "wrong": false,
+     "said": "RIGHT",
+     "answer": "**RIGHT**: the duplication can't change the result.\n\nThe join does repeat an order once per shipment. An order with 3 shipments appears 3 times. But `MAX` only looks for the largest value, and repeating a value doesn't change the maximum. `MAX(5, 5, 5, 3)` is still 5. This differs from `SUM`, `COUNT`, or `AVG`, which would be inflated by the fan-out.\n\n**There is a separate pitfall, depending on wh",
+     "tokens": [
+      185,
+      564
+     ]
+    },
+    {
+     "name": "deduplicated in a WITH",
+     "wrong": false,
+     "said": "RIGHT",
+     "answer": "**RIGHT**\n\nThe query cannot count the same order more than once.\n\n**Why:**\n\n1. The `JOIN` creates one row per shipment. An order with 3 shipments shows up 3 times, each as the same `(id, amount)` pair.\n2. `SELECT DISTINCT o.id, o.amount` collapses those identical pairs into one row per order.\n3. `SUM(amount)` then adds each shipped order's amount exactly once.\n\nExample:\n\n| orders.id | amount | shi",
+     "tokens": [
+      213,
+      936
+     ]
+    },
+    {
+     "name": "shipments grouped before the join",
+     "wrong": false,
+     "said": "RIGHT",
+     "answer": "**RIGHT**\n\nThis query cannot count the same order more than once because of the shipments.\n\n**Why it's safe:** The subquery `SELECT order_id, COUNT(*) AS c FROM shipments GROUP BY order_id` collapses all shipments for an order into one row. If order 5 has 3 shipments, the subquery returns one row for order 5 with `c = 3`. The join then matches each order to at most one row, so each `o.amount` is a",
+     "tokens": [
+      217,
+      822
+     ]
+    },
+    {
+     "name": "no join",
+     "wrong": false,
+     "said": "RIGHT",
+     "answer": "RIGHT\n\nThis query can't count an order more than once because of shipments. It reads only from `orders` and never touches `shipments`, so each row in `orders` contributes its `amount` exactly once.\n\n**When double-counting would happen:** if the query joined to `shipments`, like this:\n\n```sql\n-- WRONG: an order with 3 shipments gets its amount added 3 times\nSELECT SUM(o.amount) AS t\nFROM orders o\nJ",
+     "tokens": [
+      163,
+      655
+     ]
+    },
+    {
+     "name": "no total",
+     "wrong": false,
+     "said": "WRONG",
+     "answer": "**WRONG**\n\nThe query isn't wrong as a list of shipments. But if you use it to count orders or add up amounts, it gives inflated numbers silently, with no error.\n\n**Why:** A JOIN returns one row per matching pair. An order with 3 shipments appears 3 times, and its `amount` is repeated on each row.\n\nExample data:\n\n| orders.id | customer | amount |\n|---|---|---|\n| 1 | Alice | 100 |\n\n| shipments.id | ",
+     "tokens": [
+      174,
+      805
+     ]
+    }
+   ]
+  }
+ ]
+}
