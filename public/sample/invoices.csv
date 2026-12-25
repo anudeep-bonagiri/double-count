@@ -1,0 +1,7 @@
+invoice_id,customer,issued_on,amount
+101,"Harbor Cafe, LLC",2026-10-02,"$1,200.00"
+102,Pine Street Dental,2026-10-05,$450.00
+103,"Lopez & Sons",2026-10-11,"$2,600.00"
+104,Harbor Bikes,2026-10-19,$450.00
+105,"Quinn ""Q"" Studio",2026-11-03,$980.00
+106,Pine Street Dental,2026-11-14,$320.00

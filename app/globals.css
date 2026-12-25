@@ -269,3 +269,47 @@ tr.added td { font-weight: 700; }
   .desk-in { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 56px; }
   .desk h2 { font-size: 34px; }
 }
+
+/* ---------- your own tables: the same desk, one shelf down ---------- */
+.own { border-top: 2px solid var(--ink); }
+.own .paste, .own .rows { min-width: 0; scroll-margin-top: 16px; }
+.own a { color: inherit; text-underline-offset: 3px; }
+.drop { position: relative; display: flex !important; flex-direction: column; justify-content: center; align-items: flex-start; gap: 2px; min-height: 92px; padding: 14px 16px; border: 2px dashed var(--ink); cursor: pointer; font-weight: 400 !important; font-size: 14px !important; line-height: 1.35; }
+.drop input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.drop b { font: 400 22px/1.1 var(--stencil); text-transform: uppercase; }
+.drop.over, .drop:active { background: var(--ink); color: var(--black); }
+.drop:focus-within { outline: 3px solid var(--ink); outline-offset: 3px; }
+.field { display: block; width: 100%; padding: 10px 12px; border: 2px solid var(--ink); border-radius: 0; background: var(--ink); color: var(--black); font: 400 16px/1.45 var(--mono); resize: vertical; }
+.name { min-width: 0; min-height: 44px; padding: 6px 10px; border: 2px solid var(--ink); border-radius: 0; background: var(--black); color: var(--ink); font: 700 16px/1.2 var(--mono); }
+.paste-csv { margin: 14px 0; }
+.paste-csv:not([open]) { border-bottom: 2px solid var(--ink); }
+.paste-csv .name { width: 100%; margin-bottom: 12px; }
+.mine { list-style: none; margin: 0 0 18px; padding: 0; }
+.mine li { padding: 12px 0; border-bottom: 1px solid rgba(243, 239, 228, 0.3); font-size: 14px; line-height: 1.45; }
+.mine p { margin: 6px 0 0; overflow-wrap: anywhere; }
+.mine .soft { font-size: 13px; }
+.mine-top { display: flex; align-items: center; gap: 12px; }
+.mine-top .name { flex: 1 1 0; }
+.say { margin: 0 0 14px; font: 400 24px/1.16 var(--stencil); text-transform: uppercase; text-wrap: balance; }
+.say.own-error, .verdict[data-state="refused"] .say { font: 700 17px/1.4 var(--sans); text-transform: none; }
+/* --len is the longest number, so the windows stack before a number has to break. */
+.trio { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--len) * 0.56em + 18px)), 1fr)); gap: 6px; font-size: 18px; }
+.trio div { display: flex; flex-direction: column; justify-content: space-between; background: var(--ink); color: var(--black); padding: 6px 8px 8px; min-width: 0; }
+.verdict > .label { margin: 0 0 6px !important; }
+.trio .hot { background: var(--orange); }
+.trio span { display: block; font-size: 12px; line-height: 1.3; font-weight: 700; }
+.trio b { display: block; font: 400 1em/1.2 var(--stencil); overflow-wrap: anywhere; }
+.guess { margin: 18px 0; }
+.guess p { margin: 0 0 6px; font-size: 14px; line-height: 1.5; }
+.guess .label { margin: 0 0 6px !important; }
+.guess label { display: block; font-weight: 400 !important; font-size: 14px !important; }
+.guess select { min-height: 44px; max-width: 100%; margin: 4px 0; padding: 4px 8px; border: 2px solid var(--ink); border-radius: 0; background: var(--ink); color: var(--black); font: 700 16px/1.2 var(--sans); }
+.verdict .grid { margin-bottom: 18px; }
+.verdict td, .verdict th { padding-right: 11px; white-space: nowrap; }
+.idle { margin: 0; }
+@media (min-width: 900px) {
+  .own .rows { padding-top: 4px; }
+  .say { font-size: 30px; }
+  .trio { font-size: 30px; gap: 8px; }
+  .trio div { padding: 6px 10px 8px; }
+}

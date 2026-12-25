@@ -2,7 +2,7 @@
 // Then it walks each sample by hand: the counter reads the real answer,
 // one row is added (a cut on door 1), the counter moves and the sign says why, the switch runs the saved fix
 // and the second window holds the old answer. Reduced motion is on, so the scene stands still and works by tap.
-// Then a pasted query goes through the desk. No request other than GET is expected.
+// Then a pasted query goes through the desk, and CSV files go through "Your own tables". No request other than GET is expected.
 // Usage: node scripts/e2e.mjs [--claude]   (--claude also asks Claude for the rewrite; needs the key and costs a call)
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
@@ -30,13 +30,16 @@ try {
   }
   const browser = await chromium.launch({ channel: "chrome", headless: true });
   const page = await browser.newPage({ viewport: { width: 1100, height: 900 }, reducedMotion: "reduce" });
-  const posts = [];
+  const posts = [], asked = [];
+  page.on("request", (r) => { if (/^https?:/.test(r.url())) asked.push(new URL(r.url()).host); });
   page.on("request", (r) => { if (r.method() !== "GET") posts.push(`${r.method()} ${new URL(r.url()).pathname} ${r.postData() ?? ""}`); });
   page.on("pageerror", (e) => { failed = true; console.log(`FAIL page error: ${e.message}`); });
   await page.goto(`${BASE}/`);
   mkdirSync("shots", { recursive: true });
   const win = (name) => page.getAttribute(`.win[data-window="${name}"]`, "data-value");
   const useClaude = process.argv.includes("--claude");
+  // A door sends the page gliding to the top. A press during that lands on one place and lets go on another, so wait for it to rest.
+  const still = () => page.evaluate(() => new Promise((done) => { let y = scrollY, n = 0; const f = () => { n = scrollY === y ? n + 1 : 0; y = scrollY; n > 12 ? done() : requestAnimationFrame(f); }; requestAnimationFrame(f); }));
 
   const ids = ["fan-out", "not-in-null", "between-end"];
   const want = { "fan-out": ["300", "400", "300"], "not-in-null": ["1", "0", "1"], "between-end": ["300", "400", "300"] };
@@ -58,6 +61,7 @@ try {
     expect(`${id} as written`, await win("written"), want[id][0]);
     expect(`${id} fixed window is blank`, await win("fixed"), "");
     if (id === "fan-out") await page.screenshot({ path: "shots/cold-load.png", fullPage: true });
+    await still();
     await page.click("#run", { force: true });
     const card = page.locator(`[data-check="${id}"][data-status="broken"]`);
     await card.waitFor({ timeout: 60000 });
@@ -108,6 +112,71 @@ try {
   await page.click("#check");
   await page.locator("#error").waitFor({ timeout: 60000 });
   console.log(`     error on the sign: ${await page.locator("#error").textContent()}`);
+
+  // Your own tables: files dropped on the page, a query, a verdict, a refusal, and the limits.
+  await page.click("#own-open");
+  await page.locator("#own").waitFor({ timeout: 60000 });
+  const says = async (wait = 60000) => { await page.locator("#own-says").waitFor({ timeout: wait }); return page.textContent("#own-says"); };
+  const three = async () => (await page.locator(".trio b").allTextContents()).join(" / ");
+  const ask = async (q) => { await page.fill("#own-q", q); await page.click("#own-check"); return says(); };
+  const clearTables = async () => { while (await page.locator(".mine .link").count()) { const n = await page.locator(".mine .link").count(); await page.locator(".mine .link").first().click(); await page.waitForFunction((k) => document.querySelectorAll(".mine .link").length < k, n); } };
+  await page.evaluate(async () => {
+    const box = new DataTransfer();
+    for (const n of ["invoices.csv", "payments.csv"]) box.items.add(new File([await (await fetch(document.querySelector(`#own a[href*="${n}"]`).href)).text()], n, { type: "text/csv" }));
+    for (const type of ["dragover", "drop"]) document.querySelector(".drop").dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: box }));
+  });
+  await page.locator(".mine li").nth(2).waitFor({ timeout: 60000 });
+  expect("own tables, the join it worked out", await page.locator(".mine li").nth(2).textContent(), "payments.invoice_id matches invoices.invoice_id. One invoice can have several payments.");
+  await page.click("#own-check");
+  expect("own tables, a real double count", await says(), "Invoice 103 has 3 payments, so its 2,600.00 was counted 3 times.");
+  expect("own tables, as written / one more row / once each", await three(), "11,860.00 / 14,460.00 / 5,680.00");
+  await page.locator("#own").screenshot({ path: "shots/own-tables.png" });
+  await page.selectOption("#own select", "each");
+  await page.waitForFunction(() => document.querySelector("#own-says")?.textContent.startsWith("Nothing"), null, { timeout: 60000 });
+  expect("own tables, after the visitor changes the guess", await page.locator('[data-own="fan-out"] span').textContent(), "You said billed counts once per payment. It does.");
+  expect("own tables, a correct query", await ask("SELECT SUM(amount) AS billed FROM invoices i WHERE EXISTS (SELECT 1 FROM payments p WHERE p.invoice_id = i.invoice_id)"), "Nothing is miscounted in these files.");
+  expect("own tables, one it will not judge", await ask("SELECT i.customer, COUNT(*) AS n FROM invoices i JOIN payments p USING (invoice_id) GROUP BY 1"), "I can't check this one, because n counts the joined rows, and I can't tell whether you meant invoices or payments. Pick one below.");
+  await page.fill("#own-q", "SELECT SUM(amount) FROM orders");
+  await page.click("#own-check");
+  expect("own tables, a sample table is not visible", await page.locator(".own-error").textContent(), "There is no table called orders here. Yours are invoices, payments.");
+  // Pasted text, with a quote, a comma, a blank and a header with a space.
+  await clearTables();
+  await page.click(".paste-csv summary");
+  await page.fill("#own-name", "Ship Log");
+  await page.fill("#own-text", 'Ship ID,note,Total Due\n1,"left, then ""back""","$1,000.50"\n2,,20\n');
+  await page.click(".paste-csv .link");
+  await page.locator(".mine li").first().waitFor({ timeout: 60000 });
+  await ask('SELECT SUM("Total Due") AS due FROM ship_log');
+  expect("a pasted CSV with a spaced header", await page.locator(".verdict > .small").first().textContent(), "The answer is 1,020.50.");
+  // What it turns down.
+  await page.setInputFiles("#own-files", [{ name: "big.csv", mimeType: "text/csv", buffer: Buffer.alloc(11 * 1024 * 1024, "a,b\n") }, { name: "book.xlsx.csv", mimeType: "text/csv", buffer: Buffer.from("PK\u0003\u0004rest") }]);
+  await page.locator(".own-error").nth(1).waitFor({ timeout: 60000 });
+  expect("files it turns down", (await page.locator(".own-error").allTextContents()).join(" "), "big.csv is 11.0 MB. The limit is 10 MB a file. book.xlsx.csv is not a CSV file. Save the sheet as CSV first.");
+  const tiny = (n) => ({ name: `t${n}.csv`, mimeType: "text/csv", buffer: Buffer.from("a\n1\n") });
+  await page.setInputFiles("#own-files", [1, 2, 3, 4].map(tiny));
+  await page.locator(".own-error").waitFor({ timeout: 60000 });
+  expect("a fifth table", await page.locator(".own-error").textContent(), "That makes 5 tables. The limit is 4, so nothing was added.");
+  // A 5 MB file.
+  await clearTables();
+  const orders = ["order_id,customer,amount"], boxes = ["box_id,order_id,carrier,remarks"];
+  for (let i = 1; i <= 40000; i++) orders.push(`${i},"Customer ${i % 900}, Inc","${(1000 + (i % 50)).toLocaleString("en-US")}.25"`);
+  for (let i = 1; i <= 60000; i++) boxes.push(`${i},${i <= 40000 ? i : i - 40000},${i % 2 ? "UPS" : "DHL"},"left at the dock, bay ${i % 12}, ""fragile"", signed for by the night shift, checked twice"`);
+  const heavy = Buffer.from(boxes.join("\n"));
+  const t1 = Date.now();
+  await page.setInputFiles("#own-files", [{ name: "orders.csv", mimeType: "text/csv", buffer: Buffer.from(orders.join("\n")) }, { name: "boxes.csv", mimeType: "text/csv", buffer: heavy }]);
+  await page.locator(".mine li").nth(2).waitFor({ timeout: 60000 });
+  const t2 = Date.now();
+  expect("a 5 MB file", await ask("SELECT SUM(o.amount) AS revenue FROM orders o JOIN boxes b ON b.order_id = o.order_id"), "Order 1 has 2 boxes, so its 1,001.25 was counted twice.");
+  console.log(`     ${(heavy.length / 1048576).toFixed(1)} MB and ${(orders.length + boxes.length - 2).toLocaleString("en-US")} rows: read in ${t2 - t1} ms, checked in ${Date.now() - t2} ms`);
+  // The sample dock still works after all that.
+  await page.locator(".door").nth(0).click();
+  await page.waitForSelector('main[data-stage="ready"]', { timeout: 60000 });
+  await still();
+  await page.click("#run", { force: true });
+  await page.locator(".line.red").waitFor({ timeout: 60000 });
+  expect("the samples after your own tables", `${await win("written")}/${await win("fixed")}`, "400/300");
+  const hosts = [...new Set(asked)].filter((h) => h !== new URL(BASE).host);
+  expect("hosts asked, other than this site", hosts.join(", "), "");
 
   console.log(`requests that were not GET: ${posts.length}`);
   if (posts.length && !useClaude) failed = true;

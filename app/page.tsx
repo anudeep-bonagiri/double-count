@@ -1,12 +1,16 @@
 "use client";
+import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import Dock from "./Dock";
 import { beltBoxes } from "../lib/belt";
-import { browserEngine } from "../lib/browser-engine";
+import { browserEngine, serial } from "../lib/browser-engine";
 import { answer, loadTables, runChecks, same, show, verifyFix, type Answer, type CheckResult, type FixResult, type Run, type Table, clean, explain, pick as numberIn } from "../lib/checks";
 import { buildRows, footsTo, listLines, type Line } from "../lib/lines";
 import { samples } from "../lib/samples";
 import { sound } from "../lib/sound";
+
+// The visitor's own tables. Fetched only when it is opened, so the dock loads as before.
+const Own = dynamic(() => import("./Own"), { ssr: false });
 
 const NAMES: Record<string, string> = {
   "fan-out": "Second row on a join",
@@ -39,14 +43,6 @@ function Slip({ cap, sql, mark, kind }: { cap: string; sql: string; mark: (line:
 type Start = { foot: Answer; lines: Line[] | null };
 type Armed = { res: CheckResult[]; listed: Record<string, Line[] | null> };
 type Fix = { sql: string; source: string; result: FixResult; lines: Line[] | null };
-
-// One DuckDB connection, one set of tables: runs go one at a time.
-let chain: Promise<unknown> = Promise.resolve();
-function serial<T>(fn: () => Promise<T>): Promise<T> {
-  const p = chain.then(fn, fn);
-  chain = p.catch(() => {});
-  return p;
-}
 
 const firstLine = (e: unknown) => (e as Error).message.split("\n")[0];
 
@@ -126,6 +122,9 @@ export default function Home() {
   const fixing = useRef(-1); // the turn whose saved fix is already running
   const cutting = useRef(-1); // the turn whose cut is already running
   const scene = useRef<HTMLDivElement>(null);
+
+  const [own, setOwn] = useState(false);
+  useEffect(() => { if (location.hash === "#own") setOwn(true); }, []);
 
   const edited = query.trim() !== sample.query.trim();
 
@@ -472,6 +471,9 @@ export default function Home() {
               It runs in this tab, on the sample tables.
               {live && " Asking Claude for a rewrite sends only the query text and column names."}
             </p>
+            <p className="more">
+              <button type="button" id="own-open" className="link" onClick={() => { setOwn(true); document.getElementById("own")?.scrollIntoView({ block: "start", behavior: "smooth" }); }}>Use your own tables</button>
+            </p>
             {stage === "broken" && live && (
               <p className="more">
                 <button className="link fix-claude" onClick={() => askClaude(broken!)} disabled={!!busy}>
@@ -565,7 +567,8 @@ export default function Home() {
                 right ones. I wrote the queries myself.
               </p>
               <p>
-                Your own query runs against the sample tables above, not your own table layout. Only order 7 can be cut. When the page opens the cut
+                The box above runs on the sample tables. "Use your own tables" reads your CSV files in this tab and checks a query on them.
+                Nothing about them is sent anywhere, and Claude is not asked. Only order 7 can be cut. When the page opens the cut
                 plays once by itself: the row is added and the query reruns before the counter moves.
               </p>
               <p>
@@ -577,6 +580,7 @@ export default function Home() {
           </div>
         </div>
       </section>
+      {own && <Own />}
     </main>
   );
 }
