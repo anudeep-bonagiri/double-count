@@ -13,15 +13,15 @@
  },
  {
   "name": "inside a WITH",
-  "sql": "WITH x AS (SELECT o.id, o.amount FROM orders o JOIN shipments s ON s.order_id = o.id) SELECT SUM(amount) AS t FROM x\", \"caught",
-  "wrong": false,
-  "doubleCount": "left alone"
+  "sql": "WITH x AS (SELECT o.id, o.amount FROM orders o JOIN shipments s ON s.order_id = o.id) SELECT SUM(amount) AS t FROM x",
+  "wrong": true,
+  "doubleCount": "caught"
  },
  {
   "name": "left join",
-  "sql": "SELECT SUM(o.amount) AS t FROM orders o LEFT JOIN shipments s ON s.order_id = o.id\", \"caught",
-  "wrong": false,
-  "doubleCount": "left alone"
+  "sql": "SELECT SUM(o.amount) AS t FROM orders o LEFT JOIN shipments s ON s.order_id = o.id",
+  "wrong": true,
+  "doubleCount": "caught"
  },
  {
   "name": "by carrier, sorted by the total",
@@ -31,9 +31,9 @@
  },
  {
   "name": "comma join",
-  "sql": "SELECT SUM(o.amount) AS t FROM orders o, shipments s WHERE s.order_id = o.id\", \"caught",
-  "wrong": false,
-  "doubleCount": "left alone"
+  "sql": "SELECT SUM(o.amount) AS t FROM orders o, shipments s WHERE s.order_id = o.id",
+  "wrong": true,
+  "doubleCount": "caught"
  },
  {
   "name": "rounded, next to a count",
