@@ -1,0 +1,98 @@
+[
+ {
+  "name": "two totals by customer",
+  "sql": "SELECT o.customer, SUM(o.amount) AS r, COUNT(*) AS shipments FROM orders o JOIN shipments s ON s.order_id = o.id GROUP BY o.customer",
+  "wrong": true,
+  "doubleCount": "caught"
+ },
+ {
+  "name": "average",
+  "sql": "SELECT AVG(o.amount) AS a FROM orders o JOIN shipments s ON s.order_id = o.id",
+  "wrong": true,
+  "doubleCount": "caught"
+ },
+ {
+  "name": "inside a WITH",
+  "sql": "WITH x AS (SELECT o.id, o.amount FROM orders o JOIN shipments s ON s.order_id = o.id) SELECT SUM(amount) AS t FROM x\", \"caught",
+  "wrong": false,
+  "doubleCount": "left alone"
+ },
+ {
+  "name": "left join",
+  "sql": "SELECT SUM(o.amount) AS t FROM orders o LEFT JOIN shipments s ON s.order_id = o.id\", \"caught",
+  "wrong": false,
+  "doubleCount": "left alone"
+ },
+ {
+  "name": "by carrier, sorted by the total",
+  "sql": "SELECT s.carrier, SUM(o.amount) AS r FROM orders o JOIN shipments s ON s.order_id = o.id GROUP BY 1 ORDER BY 2 DESC",
+  "wrong": true,
+  "doubleCount": "caught"
+ },
+ {
+  "name": "comma join",
+  "sql": "SELECT SUM(o.amount) AS t FROM orders o, shipments s WHERE s.order_id = o.id\", \"caught",
+  "wrong": false,
+  "doubleCount": "left alone"
+ },
+ {
+  "name": "rounded, next to a count",
+  "sql": "SELECT ROUND(SUM(o.amount) / 100.0, 2) AS t, COUNT(DISTINCT s.id) AS c FROM orders o JOIN shipments s ON s.order_id = o.id",
+  "wrong": true,
+  "doubleCount": "caught"
+ },
+ {
+  "name": "only customers with several rows",
+  "sql": "SELECT o.customer, SUM(o.amount) AS t FROM orders o JOIN shipments s ON s.order_id = o.id GROUP BY 1 HAVING COUNT(*) > 1",
+  "wrong": true,
+  "doubleCount": "caught"
+ },
+ {
+  "name": "a window total",
+  "sql": "SELECT o.id, SUM(o.amount) OVER () AS t FROM orders o JOIN shipments s ON s.order_id = o.id",
+  "wrong": true,
+  "doubleCount": "missed"
+ },
+ {
+  "name": "a total inside CASE",
+  "sql": "SELECT SUM(CASE WHEN s.carrier = 'UPS' THEN o.amount ELSE 0 END) AS ups FROM orders o JOIN shipments s ON s.order_id = o.id",
+  "wrong": true,
+  "doubleCount": "missed"
+ },
+ {
+  "name": "distinct orders",
+  "sql": "SELECT COUNT(DISTINCT o.id) AS n FROM orders o JOIN shipments s ON s.order_id = o.id",
+  "wrong": false,
+  "doubleCount": "left alone"
+ },
+ {
+  "name": "the largest order",
+  "sql": "SELECT MAX(o.amount) AS m FROM orders o JOIN shipments s ON s.order_id = o.id",
+  "wrong": false,
+  "doubleCount": "left alone"
+ },
+ {
+  "name": "deduplicated in a WITH",
+  "sql": "WITH x AS (SELECT DISTINCT o.id, o.amount FROM orders o JOIN shipments s ON s.order_id = o.id) SELECT SUM(amount) AS t FROM x",
+  "wrong": false,
+  "doubleCount": "left alone"
+ },
+ {
+  "name": "shipments grouped before the join",
+  "sql": "SELECT SUM(o.amount) AS t FROM orders o JOIN (SELECT order_id, COUNT(*) AS c FROM shipments GROUP BY order_id) s ON s.order_id = o.id",
+  "wrong": false,
+  "doubleCount": "left alone"
+ },
+ {
+  "name": "no join",
+  "sql": "SELECT SUM(amount) AS t FROM orders",
+  "wrong": false,
+  "doubleCount": "left alone"
+ },
+ {
+  "name": "no total",
+  "sql": "SELECT * FROM orders o JOIN shipments s ON s.order_id = o.id",
+  "wrong": false,
+  "doubleCount": "left alone"
+ }
+]
