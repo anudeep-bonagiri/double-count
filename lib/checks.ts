@@ -25,12 +25,12 @@ export type CheckResult = {
 /** One number inside an answer: its column, and the group it belongs to when there are several rows. */
 export type Moved = { col: number; name: string; keyCol: number; key: string | null; from: string | null; to: string | null };
 
-type Node = Record<string, unknown>;
-type Ref = { table: string; column: string };
+export type Node = Record<string, unknown>;
+export type Ref = { table: string; column: string };
 
 const lit = (v: Cell) =>
   v === null ? "NULL" : typeof v === "number" ? String(v) : `'${v.replace(/'/g, "''")}'`;
-const ident = (s: string) => `"${s.replace(/"/g, '""')}"`;
+export const ident = (s: string) => `"${s.replace(/"/g, '""')}"`;
 /** A query as people paste it: out of a code fence, with no closing semicolon or comment after it. */
 export function clean(q: string): string {
   const fenced = /```(?:\w+)?[ \t]*\n([\s\S]*?)```/.exec(q);
@@ -93,7 +93,7 @@ export async function parse(run: Run, query: string): Promise<Node> {
   return ast;
 }
 
-function walk(node: unknown, visit: (n: Node, parent: Node | null) => void, parent: Node | null = null) {
+export function walk(node: unknown, visit: (n: Node, parent: Node | null) => void, parent: Node | null = null) {
   if (Array.isArray(node)) {
     for (const child of node) walk(child, visit, parent);
   } else if (node && typeof node === "object") {
@@ -160,11 +160,61 @@ function newRowFrom(t: Table, row: Cell[], keep: string[]): Cell[] {
 const withRow = (tables: Table[], name: string, row: Cell[]): Table[] =>
   tables.map((t) => (t.name === name ? { ...t, rows: [...t.rows, row] } : t));
 
-const singular = (s: string) => s.replace(/ies$/i, "y").replace(/s$/i, "");
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const times = (n: number) => (n === 2 ? "twice" : `${n} times`);
+export const singular = (s: string) => s.replace(/ies$/i, "y").replace(/s$/i, "");
+export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+export const times = (n: number) => (n === 2 ? "twice" : `${n} times`);
 const money = (column: string, v: Cell) =>
   /amount|price|total|revenue|cost|paid/i.test(column) ? `$${v}` : String(v);
+
+/** What a SUM or AVG adds up. A CASE adds what it returns, not the columns it tests, unless it returns no column at all. */
+function amountOf(fn: string, children: unknown): unknown {
+  if (fn !== "sum" && fn !== "avg") return children;
+  const returned: unknown[] = [];
+  let cases = 0, columns = 0;
+  const scan = (x: unknown): void => {
+    if (Array.isArray(x)) return x.forEach(scan);
+    if (!x || typeof x !== "object") return;
+    const n = x as Node;
+    if (n.class === "CASE") {
+      cases++;
+      for (const c of n.case_checks as Node[]) scan(c.then_expr);
+      return scan(n.else_expr);
+    }
+    if (n.class === "COLUMN_REF") { columns++; returned.push(n); return; }
+    Object.values(n).forEach(scan);
+  };
+  scan(children);
+  return cases && columns ? returned : children;
+}
+/** SUM(CASE ... THEN 1 ELSE 0 END): a count written as a sum. */
+const countsRows = (n: Node) => {
+  let arms = 0, columns = 0;
+  walk(n.children, (c) => { if (c.class === "CASE") { arms++; walk([(c.case_checks as Node[]).map((k) => k.then_expr), c.else_expr], (x) => { if (x.class === "COLUMN_REF") columns++; }); } });
+  return arms > 0 && !columns;
+};
+/** SUM(...) OVER (...) or AVG(...) OVER (...): a total printed on every row of a list. */
+const windowTotal = (n: Node) => {
+  const fn = n.class === "WINDOW" && typeof n.function_name === "string" ? n.function_name.toLowerCase() : "";
+  let nested = false;
+  walk(n.children, (c) => { if (c.class === "FUNCTION" && ["sum", "count", "avg", "count_star", "min", "max"].includes(String(c.function_name).toLowerCase())) nested = true; });
+  return (fn === "sum" || fn === "avg") && !n.distinct && !nested ? fn : "";
+};
+
+/**
+ * The window total that changed. A list gets one line longer when the join does, which is not an error, so lines are matched
+ * by everything else on them. A total counts as moved only if every line with that name shows a new value.
+ */
+function movedOnList(before: Answer, after: Answer, totals: number[]): Moved | undefined {
+  const keys = before.columns.map((_, i) => i).filter((i) => !totals.includes(i));
+  const name = (r: (string | null)[]) => JSON.stringify(keys.map((k) => r[k]));
+  for (const col of totals)
+    for (const row of before.rows) {
+      const was = new Set(before.rows.filter((r) => name(r) === name(row)).map((r) => r[col]));
+      const now = after.rows.filter((r) => name(r) === name(row)).map((r) => r[col]);
+      if (was.size === 1 && now.length && !now.includes(row[col]) && new Set(now).size === 1)
+        return { col, name: before.columns[col], keyCol: keys[0] ?? -1, key: keys.length ? row[keys[0]] : null, from: row[col], to: now[0] };
+    }
+}
 
 // Check 1: a second row on the many side of a join.
 export async function checkFanOut(run: Run, query: string, tables: Table[]): Promise<CheckResult> {
@@ -182,12 +232,19 @@ export async function checkFanOut(run: Run, query: string, tables: Table[]): Pro
     return alias ? shape.tables.find((t) => alias.includes(singular(t.toLowerCase()))) : undefined;
   };
   const links: [Ref, Ref][] = [];
+  const top = ((ast.statements as Node[] | undefined)?.[0]?.node ?? {}) as Node;
+  const items = top.type === "SELECT_NODE" && Array.isArray(top.select_list) ? (top.select_list as Node[]) : [];
+  const listed: Node[] = []; // window totals in the answer itself
+  walk(items, (n) => { if (windowTotal(n)) listed.push(n); });
+  // SUM(CASE ... THEN 1 ELSE 0 END) AS big_shipments counts rows, and its name says which.
+  const rowCounts = new Map<Node, string | undefined>();
+  for (const item of items) walk(item, (n) => { if (n.class === "FUNCTION" && countsRows(n)) rowCounts.set(n, named(item)); });
   walk(ast, (n) => {
     const fn = typeof n.function_name === "string" ? n.function_name.toLowerCase() : "";
-    if (n.class === "FUNCTION" && ["sum", "count", "avg"].includes(fn) && !n.distinct) {
-      walk(n.children, (c) => {
+    if ((n.class === "FUNCTION" && ["sum", "count", "avg"].includes(fn) && !n.distinct) || (listed.includes(n))) {
+      walk(amountOf(fn, n.children), (c) => {
         const ref = resolve(c, shape, tables);
-        if (ref) measures.push({ ...ref, fn });
+        if (ref) measures.push(rowCounts.has(n) ? { table: rowCounts.get(n) ?? ref.table, column: "*", fn: "count" } : { ...ref, fn });
       });
     }
     if (n.type === "COMPARE_EQUAL" && n.left && n.right) {
@@ -222,8 +279,6 @@ export async function checkFanOut(run: Run, query: string, tables: Table[]): Pro
     return { check, status: "not-applicable", sentence: "The query has no SUM, COUNT or AVG that can be tied to one table." };
 
   // Each column of the answer on its own: SUM(o.amount) should not move when a shipment is added, even if COUNT(s.id) next to it should.
-  const top = ((ast.statements as Node[] | undefined)?.[0]?.node ?? {}) as Node;
-  const items = top.type === "SELECT_NODE" && Array.isArray(top.select_list) ? (top.select_list as Node[]) : [];
   const from = (() => {
     let first = top.from_table as Node | undefined;
     while (first?.type === "JOIN") first = first.left as Node | undefined;
@@ -238,9 +293,9 @@ export async function checkFanOut(run: Run, query: string, tables: Table[]): Pro
       const f = x as Node;
       if (f.type === "SELECT_NODE") return;
       const fn = typeof f.function_name === "string" ? f.function_name.toLowerCase() : "";
-      if (f.class === "FUNCTION" && ["sum", "count", "avg", "count_star"].includes(fn) && !f.distinct) {
+      if ((f.class === "FUNCTION" && ["sum", "count", "avg", "count_star"].includes(fn) && !f.distinct) || listed.includes(f)) {
         let tied = false;
-        walk(f.children, (c) => { const ref = resolve(c, shape, tables); if (ref) { out.add(ref.table); tied = true; } });
+        walk(amountOf(fn, f.children), (c) => { const ref = resolve(c, shape, tables); if (ref) { out.add(rowCounts.get(f) ?? ref.table); tied = true; } });
         const home = named(item) ?? from;
         if (!tied && home) out.add(home);
         return;
@@ -276,12 +331,15 @@ export async function checkFanOut(run: Run, query: string, tables: Table[]): Pro
       const breakingTables = withRow(tables, name, added);
       const after = await answerOn(run, query, breakingTables);
       const held = heldFor(name);
-      if (held) {
+      const onList = listed.length ? movedOnList(before, after, held ?? totals) : undefined;
+      if (listed.length) {
+        if (!onList) continue;
+      } else if (held) {
         // New groups cannot be lined up with the old ones, so only the same groups are compared.
         const cols = before.columns.map((_, i) => i).filter((i) => held.includes(i) || !totals.includes(i));
         if (before.rows.length !== after.rows.length || same(only(before, cols), only(after, cols))) continue;
       } else if (same(before, after)) continue;
-      const cell = before.rows.length === 1 && before.columns.length === 1 ? undefined : movedCell(before, after, totals, held ?? before.columns.map((_, i) => i));
+      const cell = onList ? onList : before.rows.length === 1 && before.columns.length === 1 ? undefined : movedCell(before, after, totals, held ?? before.columns.map((_, i) => i));
       const own = cell && perColumn[cell.col]?.size ? perColumn[cell.col] : measured;
 
       let sentence = `One more row in ${name} moved ${cell ? cell.name : "the answer"} from ${pick(before, cell)} to ${pick(after, cell)}, but that total does not come from ${name}.`;
@@ -306,10 +364,8 @@ export async function checkFanOut(run: Run, query: string, tables: Table[]): Pro
   return { check, status: "holds", before, sentence: `A second row was added to ${tried.join(" and ")} for each key in turn. The answer stayed at ${show(before)}.` };
 }
 
-// Check 2: one NULL inside a NOT IN list.
-export async function checkNotInNull(run: Run, query: string, tables: Table[]): Promise<CheckResult> {
-  const check = "not-in-null" as const;
-  const ast = await parse(run, query);
+/** The columns a NOT IN subquery reads: one NULL in any of them and NOT IN matches nothing. */
+export function notInTargets(ast: Node, tables: Table[]): Ref[] {
   const targets: Ref[] = [];
   walk(ast, (n, parent) => {
     if (n.class !== "SUBQUERY" || n.subquery_type !== "ANY" || parent?.type !== "OPERATOR_NOT") return;
@@ -320,6 +376,13 @@ export async function checkNotInNull(run: Run, query: string, tables: Table[]): 
     const ref = first ? resolve(first, shape, tables) : null;
     if (ref) targets.push(ref);
   });
+  return targets;
+}
+
+// Check 2: one NULL inside a NOT IN list.
+export async function checkNotInNull(run: Run, query: string, tables: Table[]): Promise<CheckResult> {
+  const check = "not-in-null" as const;
+  const targets = notInTargets(await parse(run, query), tables);
   if (!targets.length)
     return { check, status: "not-applicable", sentence: "The query has no NOT IN over a subquery." };
 
@@ -342,10 +405,8 @@ export async function checkNotInNull(run: Run, query: string, tables: Table[]): 
   return { check, status: "holds", before, sentence: `A row with no ${targets[0].column} was added to ${targets[0].table}. The answer stayed at ${show(before)}.` };
 }
 
-// Check 3: a row at midnight on the end date of a BETWEEN.
-export async function checkBetweenEnd(run: Run, query: string, tables: Table[]): Promise<CheckResult> {
-  const check = "between-end" as const;
-  const ast = await parse(run, query);
+/** Date columns compared with BETWEEN whose end is a plain date. */
+export function betweenTargets(ast: Node, tables: Table[]): (Ref & { end: string })[] {
   const shape = shapeOf(ast, tables);
   const targets: (Ref & { end: string })[] = [];
   const constant = (n: Node | undefined): string | null => {
@@ -362,6 +423,13 @@ export async function checkBetweenEnd(run: Run, query: string, tables: Table[]):
     const end = constant(n.upper as Node);
     if (ref && end && /^\d{4}-\d{2}-\d{2}$/.test(end)) targets.push({ ...ref, end });
   });
+  return targets;
+}
+
+// Check 3: a row at midnight on the end date of a BETWEEN.
+export async function checkBetweenEnd(run: Run, query: string, tables: Table[]): Promise<CheckResult> {
+  const check = "between-end" as const;
+  const targets = betweenTargets(await parse(run, query), tables);
   if (!targets.length)
     return { check, status: "not-applicable", sentence: "The query has no BETWEEN that ends on a plain date." };
 

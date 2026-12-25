@@ -561,8 +561,8 @@ export default function Home() {
                 once on the table that broke and once with every amount the same.
               </p>
               <p>
-                On 16 everyday queries in the tests, 10 of them wrong, the join check caught 8 and flagged none of the 6 right
-                ones. It misses window totals and totals inside CASE.
+                On 16 everyday queries in the tests, 10 of them wrong, the join check caught all 10 and flagged none of the 6
+                right ones. I wrote the queries myself.
               </p>
               <p>
                 Your own query runs against the sample tables above, not your own table layout. Only order 7 can be cut. When the page opens the cut

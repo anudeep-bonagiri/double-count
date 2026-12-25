@@ -75,7 +75,7 @@ It reads DuckDB's own parser output (`json_serialize_sql`) to find which table e
 
 ### How often is it wrong?
 
-The tests hold 16 ways people write this query. 10 count an order twice and 6 are right. The check catches 8 of the 10 and flags none of the 6. It misses a window total (`SUM(...) OVER ()`) and a total inside `CASE`. I wrote the 16 queries myself.
+The tests hold 16 ways people write this query. 10 count an order twice and 6 are right. The check catches all 10 and flags none of the 6. I wrote the 16 queries myself, and two of the 10 (a window total and a total inside `CASE`) were missed until I went back and taught it to read them, so this is not a measure of queries it has never seen.
 
 Where it is in the code:
 

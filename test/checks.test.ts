@@ -140,20 +140,20 @@ describe("queries people really paste", () => {
   });
 });
 
-// 16 ways people write this, 10 that count an order twice and 6 that do not. The two it misses are listed as missed on purpose.
+// 16 ways people write this, 10 that count an order twice and 6 that do not.
 describe("the fan-out check on 16 everyday queries", () => {
   const J = "FROM orders o JOIN shipments s ON s.order_id = o.id";
-  const wrong: [string, string, "caught" | "missed"][] = [
-    ["two totals by customer", `SELECT o.customer, SUM(o.amount) AS r, COUNT(*) AS shipments ${J} GROUP BY o.customer`, "caught"],
-    ["average", `SELECT AVG(o.amount) AS a ${J}`, "caught"],
-    ["inside a WITH", "WITH x AS (SELECT o.id, o.amount FROM orders o JOIN shipments s ON s.order_id = o.id) SELECT SUM(amount) AS t FROM x", "caught"],
-    ["left join", "SELECT SUM(o.amount) AS t FROM orders o LEFT JOIN shipments s ON s.order_id = o.id", "caught"],
-    ["by carrier, sorted by the total", `SELECT s.carrier, SUM(o.amount) AS r ${J} GROUP BY 1 ORDER BY 2 DESC`, "caught"],
-    ["comma join", "SELECT SUM(o.amount) AS t FROM orders o, shipments s WHERE s.order_id = o.id", "caught"],
-    ["rounded, next to a count", `SELECT ROUND(SUM(o.amount) / 100.0, 2) AS t, COUNT(DISTINCT s.id) AS c ${J}`, "caught"],
-    ["only customers with several rows", `SELECT o.customer, SUM(o.amount) AS t ${J} GROUP BY 1 HAVING COUNT(*) > 1`, "caught"],
-    ["a window total", `SELECT o.id, SUM(o.amount) OVER () AS t ${J}`, "missed"],
-    ["a total inside CASE", `SELECT SUM(CASE WHEN s.carrier = 'UPS' THEN o.amount ELSE 0 END) AS ups ${J}`, "missed"],
+  const wrong: [string, string][] = [
+    ["two totals by customer", `SELECT o.customer, SUM(o.amount) AS r, COUNT(*) AS shipments ${J} GROUP BY o.customer`],
+    ["average", `SELECT AVG(o.amount) AS a ${J}`],
+    ["inside a WITH", "WITH x AS (SELECT o.id, o.amount FROM orders o JOIN shipments s ON s.order_id = o.id) SELECT SUM(amount) AS t FROM x"],
+    ["left join", "SELECT SUM(o.amount) AS t FROM orders o LEFT JOIN shipments s ON s.order_id = o.id"],
+    ["by carrier, sorted by the total", `SELECT s.carrier, SUM(o.amount) AS r ${J} GROUP BY 1 ORDER BY 2 DESC`],
+    ["comma join", "SELECT SUM(o.amount) AS t FROM orders o, shipments s WHERE s.order_id = o.id"],
+    ["rounded, next to a count", `SELECT ROUND(SUM(o.amount) / 100.0, 2) AS t, COUNT(DISTINCT s.id) AS c ${J}`],
+    ["only customers with several rows", `SELECT o.customer, SUM(o.amount) AS t ${J} GROUP BY 1 HAVING COUNT(*) > 1`],
+    ["a window total", `SELECT o.id, SUM(o.amount) OVER () AS t ${J}`],
+    ["a total inside CASE", `SELECT SUM(CASE WHEN s.carrier = 'UPS' THEN o.amount ELSE 0 END) AS ups ${J}`],
   ];
   const right: [string, string][] = [
     ["distinct orders", `SELECT COUNT(DISTINCT o.id) AS n ${J}`],
@@ -163,12 +163,36 @@ describe("the fan-out check on 16 everyday queries", () => {
     ["no join", "SELECT SUM(amount) AS t FROM orders"],
     ["no total", `SELECT * ${J}`],
   ];
-  test.each(wrong)("%s", async (_, q, want) => {
-    const r = await checkFanOut(run, q, samples[0].tables);
-    expect(r.status === "broken" ? "caught" : "missed").toBe(want);
+  test.each(wrong)("%s is caught", async (_, q) => {
+    expect((await checkFanOut(run, q, samples[0].tables)).status).toBe("broken");
   });
   test.each(right)("%s is left alone", async (_, q) => {
     expect((await checkFanOut(run, q, samples[0].tables)).status).not.toBe("broken");
+  });
+});
+
+// Window totals and CASE are read narrowly. These are right, and a looser reading would flag them.
+describe("correct CASE and OVER queries raise no alarm", () => {
+  const J = "FROM orders o JOIN shipments s ON s.order_id = o.id";
+  test.each([
+    ["boxes counted by carrier", `SELECT SUM(CASE WHEN s.carrier = 'UPS' THEN 1 ELSE 0 END) AS ups_boxes ${J}`],
+    ["large shipments counted with a CASE", "SELECT SUM(CASE WHEN o.amount > 150 THEN 1 ELSE 0 END) AS big_shipments FROM shipments s JOIN orders o ON o.id = s.order_id"],
+    ["orders for one carrier, no join", "SELECT SUM(CASE WHEN EXISTS (SELECT 1 FROM shipments s WHERE s.order_id = o.id AND s.carrier = 'UPS') THEN o.amount ELSE 0 END) AS ups FROM orders o"],
+    ["a list with the total beside it", "SELECT o.id, SUM(o.amount) OVER () AS t FROM orders o WHERE EXISTS (SELECT 1 FROM shipments s WHERE s.order_id = o.id)"],
+    ["one window per shipment", `SELECT s.id, SUM(o.amount) OVER (PARTITION BY s.id) AS t ${J}`],
+    ["shipments counted beside each order", `SELECT o.id, COUNT(*) OVER (PARTITION BY o.id) AS n ${J}`],
+    ["repeats removed before the window", `WITH x AS (SELECT DISTINCT o.id, o.amount ${J}) SELECT id, SUM(amount) OVER () AS t FROM x`],
+  ])("%s", async (_, q) => {
+    expect((await checkFanOut(run, q, samples[0].tables)).status).not.toBe("broken");
+  });
+
+  test("the row added for a CASE carries the carrier it looks for, and only the total is judged on a list", async () => {
+    const ups = await checkFanOut(run, `SELECT SUM(CASE WHEN s.carrier = 'DHL' THEN o.amount ELSE 0 END) AS dhl ${J}`, samples[0].tables);
+    expect([ups.added!.row, ups.sentence]).toEqual([[3, 8, "DHL"], "Order 8 has 2 shipments, so its $200 was counted twice."]);
+    const big = await checkFanOut(run, `SELECT SUM(CASE WHEN o.amount > 150 THEN 1 ELSE 0 END) AS big_orders ${J}`, samples[0].tables);
+    expect(big.sentence).toBe("Order 8 has 2 shipments, so it was counted twice.");
+    const list = await checkFanOut(run, `SELECT o.id, SUM(o.amount) OVER () AS t ${J}`, samples[0].tables);
+    expect([list.cell!.name, list.cell!.from, list.cell!.to]).toEqual(["t", "300", "400"]);
   });
 });
 
