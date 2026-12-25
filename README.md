@@ -8,6 +8,8 @@ Live at https://anudeepb.tech/hackathon/frontier
 
 ![Order 7 splits into two boxes and the total jumps from 300 to 400](docs/media/cut.gif)
 
+![Out of 10 wrong queries: the database caught 0, Claude Opus 10 with an opinion, Double Count 10 with the exact row](docs/media/ours-vs-theirs.png)
+
 ## What runs today
 
 One page, drawn as a loading dock. A belt carries one box per row the query joined. An eye counts each box as it passes, and a counter with number wheels shows the total. The page opens on the first sample: order 7 ($100) and order 8 ($200) stand on the belt and the counter reads 300. Nothing rolls until DuckDB has answered in your browser.
